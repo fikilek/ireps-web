@@ -783,21 +783,6 @@ export default function ItoDashboardPage() {
           </p>
           <h2 style={styles.title}>Adhoc Workorders (Individual)</h2>
         </div>
-
-        <div style={styles.views}>
-          {VIEWS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => item.ready && setView(item.key)}
-              disabled={!item.ready}
-              title={item.ready ? undefined : "Next"}
-              style={view === item.key ? { ...styles.view, ...styles.viewOn } : styles.view}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       <p style={styles.lede}>
@@ -806,7 +791,24 @@ export default function ItoDashboardPage() {
         server finished, so there is nothing to watch; read it in the TRN Registry.
       </p>
 
-      <WardScopeHeader />
+      <WardScopeHeader
+        rightContent={
+          <div style={styles.views}>
+            {VIEWS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => item.ready && setView(item.key)}
+                disabled={!item.ready}
+                title={item.ready ? undefined : "Next"}
+                style={view === item.key ? { ...styles.view, ...styles.viewOn } : styles.view}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <div style={styles.filters}>
         <span style={styles.filterLabel}>Transactions</span>

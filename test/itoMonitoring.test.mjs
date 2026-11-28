@@ -571,6 +571,14 @@ test("ITO v2: KPIs, Per worker columns, view buttons, Map modal, and IrepsTable 
   // IrepsTable header aligns with column.align
   assert.match(table, /textAlign: column\.align \|\| "left"/);
   assert.match(table, /justifyContent: "flex-end"/);
+
+  // View buttons (Per worker, Waiting, Deleted) live inside WardScopeHeader rightContent
+  const wardHeader = await readFile(
+    new URL("../src/pages/ward-scope/components/WardScopeHeader.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(wardHeader, /rightContent = null/);
+  assert.match(page, /<WardScopeHeader[\s\S]*rightContent=\{/);
 });
 
 test("ITO v2: workerMetersMap resolves meter GPS, premise GPS fallback, and reports missing GPS honestly", async () => {

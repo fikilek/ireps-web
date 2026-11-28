@@ -17,6 +17,7 @@ export default function WardScopeHeader({
   stats = [],
   showGeofenceLens = false,
   geofenceClearLabel = "All ward data",
+  rightContent = null,
 }) {
   const { geoState, updateGeo } = useGeo();
   const { available, all, scope, selected } = useWarehouse();
@@ -132,16 +133,22 @@ export default function WardScopeHeader({
         ))}
       </div>
 
-      <div className="ward-scope-mini-summary">
-        <span>{selectedWard ? getWardLabel(selectedWard) : "No ward"}</span>
-        {showGeofenceLens ? (
-          <strong>
-            {selectedGeofence
-              ? getGeofenceLabel(selectedGeofence)
-              : "No geofence"}
-          </strong>
-        ) : null}
-      </div>
+      {rightContent !== null && rightContent !== undefined ? (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+          {rightContent}
+        </div>
+      ) : (
+        <div className="ward-scope-mini-summary">
+          <span>{selectedWard ? getWardLabel(selectedWard) : "No ward"}</span>
+          {showGeofenceLens ? (
+            <strong>
+              {selectedGeofence
+                ? getGeofenceLabel(selectedGeofence)
+                : "No geofence"}
+            </strong>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }
