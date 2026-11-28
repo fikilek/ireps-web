@@ -134,6 +134,16 @@ export function MediaActionIcon() {
   );
 }
 
+/** A map of meters or jobs. */
+export function MapActionIcon() {
+  return (
+    <svg viewBox="0 0 24 24" style={styles.icon} aria-hidden="true">
+      <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <circle cx="12" cy="11" r="2.2" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** A report. */
 export function ReportActionIcon() {
   return (

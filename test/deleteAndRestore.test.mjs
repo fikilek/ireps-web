@@ -669,7 +669,7 @@ test("his page lists EVERYTHING with his name on it in this ward", async () => {
   assert.equal(countWorkerCompleted(all, KAISER), 1);
 });
 
-test("QA PASS and QA FAIL count under Completed per worker and finished, while Status preserves the exact TRN state", async () => {
+test("QA PASS and QA FAIL have their own per-worker counts while counting under finished on the worker page", async () => {
   const { buildWorkerRows, buildWorkerJobRows, countWorkerCompleted } = await import(
     "../src/pages/operations/ito-dashboard/itoMonitoring.js"
   );
@@ -682,12 +682,14 @@ test("QA PASS and QA FAIL count under Completed per worker and finished, while S
     job("QA FAIL", { trnId: "P4", trnType: "METER_INSPECTION", ...peter }),
   ];
 
-  const { rows } = { rows: buildWorkerRows({ trns: wardTrns }) };
+  const rows = buildWorkerRows({ trns: wardTrns });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].total, 4);
   assert.equal(rows[0].issued, 0);
   assert.equal(rows[0].accepted, 0);
-  assert.equal(rows[0].completed, 4);
+  assert.equal(rows[0].completed, 1);
+  assert.equal(rows[0].qaPass, 2);
+  assert.equal(rows[0].qaFail, 1);
   assert.deepEqual(rows[0].unaccounted, []);
 
   const jobRows = buildWorkerJobRows(wardTrns, "u-peter", Date.parse("2026-11-28T04:00:00.000Z"));
