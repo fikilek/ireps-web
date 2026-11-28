@@ -320,9 +320,9 @@ export default function ItoDashboardPage() {
   // bulk one - "he's hit by a car, he's in hospital". That is not one job.
   const [picked, setPicked] = useState(() => new Set());
 
-  // A tick on a job that has since left his page is a tick on nothing.
+  // A tick on a job that has since left his page or finished is a tick on nothing.
   const pickable = useMemo(
-    () => workerJobs.filter((row) => !row.unplaceable).map((row) => row.id),
+    () => workerJobs.filter((row) => !row.unplaceable && !row.isCompleted).map((row) => row.id),
     [workerJobs],
   );
 
@@ -465,7 +465,7 @@ export default function ItoDashboardPage() {
               label: "",
               sortable: false,
               render: (row) =>
-                row.unplaceable ? null : (
+                row.unplaceable || row.isCompleted ? null : (
                   <input
                     type="checkbox"
                     checked={picked.has(row.id)}
@@ -486,86 +486,41 @@ export default function ItoDashboardPage() {
             },
           ]
         : []),
-      {
-        key: "meterNo",
-        label: "Meter",
-        filter: "text",
-        sortable: true,
-        minWidth: 140,
-        value: (row) => row.meterNo,
-        render: (row) => (
-          <DataActionButton
-            icon={<MeterActionIcon />}
-            onClick={() => setMeterTrnId(row.id)}
-            title={`Everything iREPS holds about meter ${row.meterNo}`}
-          >
-            {row.meterNo}
-          </DataActionButton>
-        ),
-      },
-      { key: "letter", label: "Work", filter: "text", sortable: true, value: (row) => row.letter },
-      {
-        key: "erfNo",
-        label: "ERF",
-        filter: "text",
-        sortable: true,
-        value: (row) => row.erfNo,
-        render: (row) =>
-          row.erfId ? (
-            <DataActionButton
-              icon={<ErfActionIcon />}
-              onClick={() => setMapView({ ...row, withPins: false })}
-              title={`ERF ${row.erfNo} on the map`}
-            >
-              {row.erfNo}
-            </DataActionButton>
-          ) : (
-            row.erfNo
-          ),
-      },
-      {
-        key: "address",
-        label: "Address",
-        filter: "text",
-        sortable: true,
-        value: (row) => row.address,
-        render: (row) =>
-          row.erfId ? (
-            <DataActionButton
-              icon={<PremiseActionIcon />}
-              onClick={() => setMapView({ ...row, withPins: true })}
-              title="The premise and the meter on the map"
-            >
-              {row.address}
-            </DataActionButton>
-          ) : (
-            row.address
-          ),
-      },
+      ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
       // Why the office sent it. Without this the supervisor is deciding
       // whether to take work off a man without knowing what the work was for.
       { key: "reason", label: "Why it was sent", filter: "text", sortable: true, value: (row) => row.reason },
-      { key: "state", label: "Status", filter: "text", sortable: true, value: (row) => row.state },
-      { key: "heldFor", label: "His since", align: "right", sortable: true, value: (row) => row.heldFor },
+      { key: "state", label: "Status", filter: "select", sortable: true, value: (row) => row.state },
+      { key: "heldFor", label: "Days Since Issue", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.heldFor },
       {
         // `DR-R001` 5.6. A job he has accepted is not on the clock, and one
         // issued before the stamp existed never will be - both say so in
         // words rather than showing a number nobody holds.
         key: "expires",
-        label: "Goes back",
+        label: "Time To Unallocate",
         align: "right",
         sortable: true,
+        cellStyle: styles.numericCell,
         value: (row) => row.expires,
+      },
+      {
+        key: "updatedAt",
+        label: "Updated At",
+        filter: "text",
+        sortable: true,
+        minWidth: 185,
+        cellStyle: styles.numericCell,
+        value: (row) => row.updatedAt,
+        sortValue: (row) => row.updatedAtMs ?? -1,
       },
       ...(canManageItoWork(role)
         ? [
             {
               // ONE ACTION ON THIS PAGE (`DR-R001` 1.15.0, owner 12 October
-              // 2026: "unallocate first, then delete"). There is no Delete
-              // here: a job still with him cannot be deleted, and once it is
-              // unallocated it is in Waiting, which has the Delete already.
+              // 2026: "unallocate first, then delete"). Finished/QA rows
+              // (Completed, QA PASS, QA FAIL) cannot be unallocated.
               key: "actions",
-              label: "",
+              label: "Unallocate",
               align: "right",
               sortable: false,
               render: (row) =>
@@ -574,7 +529,7 @@ export default function ItoDashboardPage() {
                   // refuse any move on it. A button that cannot work is worse
                   // than none.
                   NAV
-                ) : (
+                ) : row.isCompleted ? null : (
                   <DataActionButton
                     compact
                     tone="remove"
@@ -1022,7 +977,7 @@ export default function ItoDashboardPage() {
             word his phone shows. The counts above separate the two: what he{" "}
             <strong>holds</strong> is still his to do, what he has{" "}
             <strong>finished</strong> is history.{" "}
-            <strong>Goes back</strong> is the three-day clock. It runs only on work
+            <strong>Time To Unallocate</strong> is the three-day clock. It runs only on work
             he has not answered — the clock cannot see that a man is standing at a
             meter — and a job issued before iREPS recorded that time reads{" "}
             <strong>never</strong>, because an unknown age is not a long one.{" "}
