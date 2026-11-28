@@ -967,7 +967,7 @@ export default function ItoDashboardPage() {
             rowKey={(row, index) => row.id || `job-${index}`}
             loading={trns.isLoading}
             emptyText={`${worker.name} is holding nothing in this ward.`}
-            stickyFirstColumn
+            stickyColumnKeys={["pick", "meterNo"]}
           />
 
           <p style={styles.footnote}>
