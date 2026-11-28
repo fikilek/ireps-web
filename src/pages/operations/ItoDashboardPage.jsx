@@ -60,6 +60,7 @@ import {
   buildWorkerRows,
   describeTicks,
   filterItoWorkByKpi,
+  filterWorkerRowsByKpi,
   monitoringAside,
   selectItoWork,
   summariseWorkers,
@@ -633,14 +634,15 @@ export default function ItoDashboardPage() {
   const rows = useMemo(() => {
     if (!kpiFilter) return unfilteredRows;
 
-    const built = buildWorkerRows({
-      trns: kpiFilteredWork,
-      usersById,
-      liveByUid,
-      nowMs,
-    });
-
-    return kpiFilter === "refused" ? built.filter((row) => row.refused > 0) : built;
+    return filterWorkerRowsByKpi(
+      buildWorkerRows({
+        trns: kpiFilteredWork,
+        usersById,
+        liveByUid,
+        nowMs,
+      }),
+      kpiFilter,
+    );
   }, [kpiFilter, unfilteredRows, kpiFilteredWork, usersById, liveByUid, nowMs]);
 
   // The figures total THE ROWS THE TABLE IS SHOWING when no KPI card is

@@ -109,6 +109,20 @@ export function filterItoWorkByKpi(work, kpiKey) {
 }
 
 /**
+ * Narrow built worker rows to only the workers who actually contribute to the
+ * selected KPI. Prevents workers who previously refused a TRN (now held or
+ * completed by someone else) from appearing with `0` under state KPIs.
+ */
+export function filterWorkerRowsByKpi(rows, kpiKey) {
+  const list = Array.isArray(rows) ? rows : [];
+  const key = text(kpiKey);
+
+  if (!key || key === "total") return list;
+
+  return list.filter((row) => (Number(row?.[key]) || 0) > 0);
+}
+
+/**
  * The one worker a job is sitting with, or null.
  *
  * THREE SHAPES REACH THIS SCREEN and it must read all of them. The raw

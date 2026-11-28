@@ -624,6 +624,7 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
   const { readFile } = await import("node:fs/promises");
   const {
     filterItoWorkByKpi,
+    filterWorkerRowsByKpi,
     buildWorkerRows,
     buildWorkerJobRows,
     summariseWorkers,
@@ -664,6 +665,29 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
   assert.deepEqual(buildWorkerJobRows(qaPassWork, "u2", NOW).map((j) => j.id), ["t-qapass"]);
   assert.equal(buildWorkerJobRows(qaPassWork, "u1", NOW).length, 0);
 
+  // Kaiser refused a TRN that Simo later completed: Kaiser must NOT appear with Completed: 0
+  // when filtering by Completed, even though Kaiser's refusal lives on that TRN.
+  const kaiserRefusedThenCompleted = refused({
+    id: "t-completed-after-refusal",
+    workflowState: "COMPLETED",
+    assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] },
+    workflow: {
+      rejections: [{ uid: "kaiser", name: "Kaiser Kaiser", reason: "No access" }],
+    },
+  });
+  const completedWork = filterItoWorkByKpi([...trns, kaiserRefusedThenCompleted], "completed");
+  const rawCompletedWorkers = buildWorkerRows({ trns: completedWork, nowMs: NOW });
+  assert.ok(rawCompletedWorkers.some((w) => w.uid === "kaiser" && w.completed === 0));
+  const filteredCompletedWorkers = filterWorkerRowsByKpi(rawCompletedWorkers, "completed");
+  assert.deepEqual(filteredCompletedWorkers.map((w) => w.uid), ["u2"]);
+  assert.deepEqual(
+    filterWorkerRowsByKpi(
+      buildWorkerRows({ trns: filterItoWorkByKpi([...trns, kaiserRefusedThenCompleted], "refused"), nowMs: NOW }),
+      "refused",
+    ).map((w) => w.uid),
+    ["kaiser"],
+  );
+
   // Page wiring assertions: KPI cards are buttons, totals use unfilteredRows when kpiFilter active,
   // and Clear Filters resets kpiFilter.
   const page = await readFile(
@@ -671,6 +695,7 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
     "utf8",
   );
   assert.match(page, /filterItoWorkByKpi\(work, kpiFilter\)/);
+  assert.match(page, /filterWorkerRowsByKpi\(/);
   assert.match(page, /summariseWorkers\(kpiFilter \? unfilteredRows : visible\)/);
   assert.match(page, /aria-pressed=\{isSelected\}/);
   assert.match(page, /extraFiltersActive=\{Boolean\(kpiFilter\)\}/);
