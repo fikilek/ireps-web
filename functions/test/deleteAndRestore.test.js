@@ -64,18 +64,19 @@ test("a deleted job lets go of its meter; a restored one takes it back", () => {
   assert.equal(holdsTheMeter(TRN_STATES.CREATED), true);
 });
 
-test("the two actions exist and are the machine's own moves", async () => {
+test("the manage actions exist and are the machine's own moves", async () => {
   const source = await read("manageInstructionCallable.js");
 
   assert.match(
     source,
-    /MANAGE_ACTIONS = \["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE"\]/,
+    /MANAGE_ACTIONS = \["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE", "FINAL_DELETE"\]/,
   );
   assert.match(source, /DELETE: \["delete"\]/);
   assert.match(source, /RESTORE: \["create"\]/);
+  assert.match(source, /FINAL_DELETE: \["finalDelete"\]/);
 });
 
-test("a delete flags the record and never removes it", async () => {
+test("a soft delete flags the record, while FINAL_DELETE removes only DELETED TRNs and cleans orphans", async () => {
   const source = await read("manageInstructionCallable.js");
   const patch = source.slice(source.indexOf("function buildDeletePatch"));
 
@@ -83,10 +84,11 @@ test("a delete flags the record and never removes it", async () => {
   assert.match(patch.slice(0, 1200), /"workflow\.deletedAt": now/);
   assert.match(patch.slice(0, 1200), /"workflow\.deleteReason": deleteReason/);
 
-  // Nothing in this callable deletes a transaction document. The owner was
-  // explicit, and `final delete` stays unbuilt.
-  assert.doesNotMatch(source, /\.delete\(row\.ref\)/);
-  assert.doesNotMatch(source, /tx\.delete\(/);
+  // FINAL_DELETE deletes history subcollection, row.ref, matching ast marker, and storage attachments
+  const finalBlock = source.slice(source.indexOf('if (action === "FINAL_DELETE") {'));
+  assert.match(finalBlock, /tx\.delete\(historyDoc\.ref\)/);
+  assert.match(finalBlock, /tx\.delete\(row\.ref\)/);
+  assert.match(finalBlock, /deleteFiles\(\{ prefix: `lifecycleInstructions\/\$\{trnId\}\/` \}\)/);
 });
 
 test("a delete says why, and is refused when it does not", async () => {
@@ -191,14 +193,17 @@ test("the history says which of the five actions it was", async () => {
   assert.match(source, /Lifecycle instruction deleted: \$\{deleteReason\}/);
 });
 
-test("final delete is still declared and still refused, in words", () => {
-  // The arrow stays in the machine because the owner means to have it. Until
-  // it has a writer it says which it is.
-  const refused = canMove(TRN_STATES.DELETED, "finalDelete");
+test("final delete moves DELETED to REMOVED for SPV and MNG only", () => {
+  const result = canMove(TRN_STATES.DELETED, "finalDelete");
 
-  assert.equal(refused.ok, false);
-  assert.equal(refused.code, "MOVE_NOT_BUILT");
-  assert.match(refused.message, /not built yet/);
+  assert.equal(result.ok, true);
+  assert.equal(result.to, "REMOVED");
+  assert.equal(canMove(TRN_STATES.CREATED, "finalDelete").ok, false);
+  assert.equal(canMove(TRN_STATES.ISSUED, "finalDelete").ok, false);
+  assert.equal(canMoveAs(TRN_STATES.DELETED, "finalDelete", "SPV").ok, true);
+  assert.equal(canMoveAs(TRN_STATES.DELETED, "finalDelete", "MNG").ok, true);
+  assert.equal(canMoveAs(TRN_STATES.DELETED, "finalDelete", "FWR").ok, false);
+  assert.equal(canMoveAs(TRN_STATES.DELETED, "finalDelete", "SPU").ok, false);
 });
 
 test("the launch button's own create no longer lies about the state", async () => {

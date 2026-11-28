@@ -590,18 +590,36 @@ export default function ItoDashboardPage() {
 
   const deletedColumns = useMemo(
     () => [
-      { key: "meterNo", label: "Meter", filter: "text", sortable: true, minWidth: 140, value: (row) => row.meterNo },
-      { key: "letter", label: "Work", filter: "text", sortable: true, value: (row) => row.letter },
+      { key: "meterNo", label: "Meter No", filter: "text", sortable: true, minWidth: 140, value: (row) => row.meterNo },
+      { key: "letter", label: "Trn Type", filter: "text", sortable: true, value: (row) => row.letter },
       { key: "erfNo", label: "ERF", filter: "text", sortable: true, value: (row) => row.erfNo },
       { key: "address", label: "Address", filter: "text", sortable: true, value: (row) => row.address },
-      { key: "why", label: "Why it was deleted", filter: "text", sortable: true, value: (row) => row.why },
-      { key: "by", label: "By", filter: "text", sortable: true, value: (row) => row.by },
-      { key: "binnedFor", label: "In the bin", align: "right", sortable: true, value: (row) => row.binnedFor },
+      { key: "why", label: "Why Deleted", filter: "text", sortable: true, value: (row) => row.why },
+      { key: "by", label: "Deleted By", filter: "text", sortable: true, value: (row) => row.by },
+      {
+        key: "updatedAt",
+        label: "Updated At",
+        filter: "text",
+        sortable: true,
+        minWidth: 185,
+        cellStyle: styles.numericCell,
+        value: (row) => row.updatedAt,
+        sortValue: (row) => row.updatedAtMs ?? -1,
+      },
+      {
+        key: "binnedFor",
+        label: "How Long Deleted",
+        align: "right",
+        sortable: true,
+        cellStyle: styles.numericCell,
+        value: (row) => row.binnedFor,
+        sortValue: (row) => row.deletedAtMs ?? Number.POSITIVE_INFINITY,
+      },
       ...(canManageItoWork(role)
         ? [
             {
               key: "actions",
-              label: "",
+              label: "Restore",
               align: "right",
               sortable: false,
               render: (row) => (
@@ -614,6 +632,25 @@ export default function ItoDashboardPage() {
                   title={`Restore the ${row.letter} on meter ${row.meterNo}`}
                 >
                   Restore
+                </DataActionButton>
+              ),
+            },
+            {
+              key: "finalDelete",
+              label: "Final Delete",
+              align: "right",
+              sortable: false,
+              render: (row) => (
+                <DataActionButton
+                  compact
+                  tone="remove"
+                  icon={<BinActionIcon />}
+                  busy={busyId === row.id}
+                  disabled={Boolean(busyId) && busyId !== row.id}
+                  onClick={() => ask("FINAL_DELETE", row)}
+                  title={`Permanently delete the ${row.letter} on meter ${row.meterNo}`}
+                >
+                  Final Delete
                 </DataActionButton>
               ),
             },
@@ -744,7 +781,7 @@ export default function ItoDashboardPage() {
             </Link>{" "}
             / ITO
           </p>
-          <h2 style={styles.title}>ITO monitoring</h2>
+          <h2 style={styles.title}>Adhoc Workorders (Individual)</h2>
         </div>
 
         <div style={styles.views}>
@@ -1036,11 +1073,13 @@ export default function ItoDashboardPage() {
           lines={[
             asking.action === "DELETE"
               ? "This flags the transaction as deleted and frees the meter for another job of this kind. Nothing is removed — you can restore it from the Deleted view."
-              : asking.action === "RESTORE"
-                ? "This brings the job back to Waiting, with nobody on it. It is refused if the office has since issued another of the same kind on this meter."
-                : asking.rows.length > 1
-                  ? "They all go back to Waiting, with nobody on them, and can then be given to somebody else. It is one act: either every one of them comes off him, or none does."
-                  : "This takes the work off the worker it is with. It goes back to Waiting, for somebody else.",
+              : asking.action === "FINAL_DELETE"
+                ? "This permanently deletes this transaction from iREPS (including its history and attachments). It cannot be undone or restored."
+                : asking.action === "RESTORE"
+                  ? "This brings the job back to Waiting, with nobody on it. It is refused if the office has since issued another of the same kind on this meter."
+                  : asking.rows.length > 1
+                    ? "They all go back to Waiting, with nobody on them, and can then be given to somebody else. It is one act: either every one of them comes off him, or none does."
+                    : "This takes the work off the worker it is with. It goes back to Waiting, for somebody else.",
 
             // HE MAY BE STANDING AT THE METER. iREPS watches the record, not
             // the work, so it cannot know - and it must say so rather than
@@ -1069,17 +1108,21 @@ export default function ItoDashboardPage() {
             { key: "no", label: "Cancel", onClick: () => setAsking(null) },
           ]}
         >
-          <label style={styles.reasonLabel} htmlFor="ito-manage-reason">
-            {ITO_MANAGE_ACTIONS[asking.action].reasonLabel}
-          </label>
-          <textarea
-            id="ito-manage-reason"
-            style={styles.reason}
-            value={reason}
-            rows={3}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="In your own words"
-          />
+          {ITO_MANAGE_ACTIONS[asking.action].reasonLabel ? (
+            <>
+              <label style={styles.reasonLabel} htmlFor="ito-manage-reason">
+                {ITO_MANAGE_ACTIONS[asking.action].reasonLabel}
+              </label>
+              <textarea
+                id="ito-manage-reason"
+                style={styles.reason}
+                value={reason}
+                rows={3}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="In your own words"
+              />
+            </>
+          ) : null}
           {outcome && !outcome.ok ? (
             <p style={styles.reasonProblem}>{outcome.message}</p>
           ) : null}
@@ -1104,9 +1147,11 @@ export default function ItoDashboardPage() {
                 ? `All ${outcome.rows.length} are back in Waiting, with nobody on them.`
                 : outcome.action === "DELETE"
                   ? `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} is in the bin. The meter will take another of its kind. It is in the Deleted view if you want it back.`
-                  : outcome.action === "RESTORE"
-                    ? `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} is back in Waiting, with nobody on it.`
-                    : `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} is back in Waiting.`
+                  : outcome.action === "FINAL_DELETE"
+                    ? `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} was permanently removed from iREPS.`
+                    : outcome.action === "RESTORE"
+                      ? `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} is back in Waiting, with nobody on it.`
+                      : `The ${outcome.rows[0].letter} on meter ${outcome.rows[0].meterNo} is back in Waiting.`
               : outcome.rows.length > 1
                 ? `${outcome.message} Nothing moved — the office writes them together or not at all.`
                 : outcome.message,

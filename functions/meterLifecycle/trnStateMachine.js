@@ -42,11 +42,10 @@ export const TRN_TRANSITIONS = Object.freeze({
     delete: TRN_STATES.DELETED,
   }),
   DELETED: Object.freeze({
-    // `create` is the restore. `finalDelete` removes the record and is NOT
-    // built (`DR-R001` 5.5): a delete flags, it does not remove. The move is
-    // declared so the machine is whole, and refused until it has a writer.
+    // `create` is the restore. `finalDelete` permanently removes the TRN
+    // document and its related records (SPV and MNG only).
     create: TRN_STATES.CREATED,
-    finalDelete: null,
+    finalDelete: "REMOVED",
   }),
   ISSUED: Object.freeze({
     accept: TRN_STATES.ACCEPTED,
@@ -74,7 +73,7 @@ export const TRN_TRANSITIONS = Object.freeze({
  * by a car, he's in hospital... A supervisor and the manager must be able to
  * override things. That's how it works in the real world."
  */
-export const OFFICE_ONLY_ACTIONS = Object.freeze(["allocate", "cancel", "delete", "create"]);
+export const OFFICE_ONLY_ACTIONS = Object.freeze(["allocate", "cancel", "delete", "create", "finalDelete"]);
 
 /** Who may make an office move. */
 export const OFFICE_ROLES = Object.freeze(["SPV", "MNG"]);
