@@ -337,11 +337,31 @@ export default function IrepsTable({
 
             <tr>
               {columns.map((column) => (
-                <th key={column.key} scope="col" aria-sort={sort.key === column.key ? sort.direction === "asc" ? "ascending" : "descending" : undefined} style={{ ...styles.head, minWidth: column.minWidth, width: column.width, maxWidth: column.maxWidth, ...pinStyle(column, styles.pinnedHead), ...column.headerStyle }}>
+                <th
+                  key={column.key}
+                  scope="col"
+                  aria-sort={sort.key === column.key ? sort.direction === "asc" ? "ascending" : "descending" : undefined}
+                  style={{
+                    ...styles.head,
+                    textAlign: column.align || "left",
+                    minWidth: column.minWidth,
+                    width: column.width,
+                    maxWidth: column.maxWidth,
+                    ...pinStyle(column, styles.pinnedHead),
+                    ...column.headerStyle,
+                  }}
+                >
                   {(column.sortable ?? Boolean(column.filter)) ? (
                     <button
                       type="button"
-                      style={styles.sortButton}
+                      style={{
+                        ...styles.sortButton,
+                        ...(column.align === "right"
+                          ? { justifyContent: "flex-end", width: "100%" }
+                          : column.align === "center"
+                            ? { justifyContent: "center", width: "100%" }
+                            : null),
+                      }}
                       onClick={() => onSort(column.key)}
                       title={`Sort by ${column.label}`}
                     >

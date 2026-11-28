@@ -22,6 +22,7 @@ import DataActionButton, {
   AllocateActionIcon,
   BinActionIcon,
   ErfActionIcon,
+  MapActionIcon,
   MeterActionIcon,
   PremiseActionIcon,
   RestoreActionIcon,
@@ -32,6 +33,7 @@ import DataActionButton, {
 // one window for one thing, reached from wherever the office is standing.
 import BoundaryMapModal from "../registries/components/BoundaryMapModal";
 import MeterDeepDetailsModal from "../registries/components/MeterDeepDetailsModal";
+import WorkerMetersMapModal from "./ito-dashboard/WorkerMetersMapModal";
 import { useAuth } from "../../auth/useAuth";
 import { useGeo } from "../../context/GeoContext";
 import { useWarehouse } from "../../context/WarehouseContext";
@@ -56,7 +58,6 @@ import {
   buildWorkerJobRows,
   countWorkerCompleted,
   buildWorkerRows,
-  describeAge,
   describeTicks,
   monitoringAside,
   selectItoWork,
@@ -80,8 +81,6 @@ const VIEWS = [
   // nothing could ask for that - the office had no way to see the bin, so
   // RESTORE was reachable by no human.
   { key: "deleted", label: "Deleted", ready: true },
-  { key: "area", label: "Per area", ready: false },
-  { key: "map", label: "On the map", ready: false },
 ];
 
 const readWardPcode = (ward) =>
@@ -184,6 +183,7 @@ export default function ItoDashboardPage() {
   const navigate = useNavigate();
   const [meterTrnId, setMeterTrnId] = useState(null);
   const [mapView, setMapView] = useState(null);
+  const [workerMap, setWorkerMap] = useState(null);
 
   // The premise and the meter, for the pins. Read only when a map is open.
   const { data: pinMeter } = useGetMeterByIdQuery(mapView?.astId || skipToken);
@@ -243,6 +243,11 @@ export default function ItoDashboardPage() {
   const workerCompleted = useMemo(
     () => countWorkerCompleted(work, worker?.uid),
     [work, worker],
+  );
+
+  const workerMapJobs = useMemo(
+    () => (workerMap ? buildWorkerJobRows(work, workerMap.uid, nowMs) : []),
+    [work, workerMap, nowMs],
   );
 
   // Which of his jobs the office has ticked. `DR-R001` 9.3: this page is
@@ -647,13 +652,9 @@ export default function ItoDashboardPage() {
     { key: "issued", label: "Issued", value: totals.issued },
     { key: "accepted", label: "Accepted", value: totals.accepted },
     { key: "completed", label: "Completed", value: totals.completed },
+    { key: "qaPass", label: "QA PASS", value: totals.qaPass },
+    { key: "qaFail", label: "QA FAIL", value: totals.qaFail },
     { key: "refused", label: "Refused", value: totals.refused, attention: true },
-    {
-      key: "oldest",
-      label: "Oldest waiting",
-      value: describeAge(totals.oldestWaitingMs, nowMs),
-      quiet: true,
-    },
   ];
 
   const columns = useMemo(() => [
@@ -689,40 +690,47 @@ export default function ItoDashboardPage() {
       ),
     },
     {
+      key: "map",
+      label: "Map",
+      align: "center",
+      sortable: false,
+      render: (row) =>
+        !row.unheld && row.total > 0 ? (
+          <DataActionButton
+            compact
+            icon={<MapActionIcon />}
+            onClick={() => setWorkerMap(row)}
+            title={`Show all meters for ${row.name} on the map`}
+          >
+            Map
+          </DataActionButton>
+        ) : null,
+    },
+    {
       // The total stands out from the states it is made of.
       key: "total",
       label: "Total",
       align: "right",
       sortable: true,
+      cellStyle: styles.numericCell,
       value: (row) => row.total,
       render: (row) => <strong style={styles.total}>{row.total}</strong>,
     },
-    { key: "issued", label: "Issued", align: "right", sortable: true, value: (row) => row.issued },
-    { key: "accepted", label: "Accepted", align: "right", sortable: true, value: (row) => row.accepted },
-    { key: "completed", label: "Completed", align: "right", sortable: true, value: (row) => row.completed },
+    { key: "issued", label: "Issued", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.issued },
+    { key: "accepted", label: "Accepted", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.accepted },
+    { key: "completed", label: "Completed", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.completed },
+    { key: "qaPass", label: "QA PASS", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.qaPass },
+    { key: "qaFail", label: "QA FAIL", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.qaFail },
     {
       // What he did, not what he holds — so it sits outside his Total.
       key: "refused",
       label: "Refused",
       align: "right",
       sortable: true,
+      cellStyle: styles.numericCell,
       value: (row) => row.refused,
       render: (row) =>
         row.refused > 0 ? <strong style={styles.rejected}>{row.refused}</strong> : row.refused,
-    },
-    {
-      key: "oldestWaiting",
-      label: "Oldest waiting",
-      align: "right",
-      sortable: true,
-      value: (row) => row.oldestWaiting,
-      sortValue: (row) => row.oldestWaitingMs ?? Number.POSITIVE_INFINITY,
-    },
-    {
-      key: "lastHeard",
-      label: "Last heard from",
-      sortable: true,
-      value: (row) => row.lastHeard,
     },
   ], []);
 
@@ -882,15 +890,11 @@ export default function ItoDashboardPage() {
           {aside.length ? <p style={styles.aside}>{aside.join(" · ")}</p> : null}
 
           <p style={styles.footnote}>
-            <strong>Oldest waiting</strong> is the oldest job still waiting on that
-            worker, read from when it was issued. A job issued before that was
-            recorded has no age and reads <strong>NAv</strong> — never 0, which would
-            read as nothing waiting. <strong>The worker something last happened to
-            is at the top</strong> — issued, accepted, refused or finished, whichever
-            moved most recently; a worker whose records carry no readable time sorts
-            to the bottom, never the top. <strong>Press a worker's name</strong> to open
-            his page, where his jobs are listed one by one and can be taken back
-            off him.{" "}
+            <strong>The worker something last happened to is at the top</strong> —
+            issued, accepted, refused or finished, whichever moved most recently; a
+            worker whose records carry no readable time sorts to the bottom, never
+            the top. <strong>Press a worker's name</strong> to open his page, where
+            his jobs are listed one by one and can be taken back off him.{" "}
             {totals.workers} workers, {totals.total} jobs.
           </p>
         </>
@@ -985,6 +989,21 @@ export default function ItoDashboardPage() {
             deleted.
           </p>
         </div>
+      ) : null}
+
+      {workerMap ? (
+        <WorkerMetersMapModal
+          worker={workerMap}
+          jobs={workerMapJobs}
+          wardPcode={wardPcode}
+          wardNo={workerMapJobs[0]?.wardNo || geoState?.selectedWard?.wardNo || scope?.wardNo || ""}
+          liveLocation={liveByUid[workerMap.uid] || null}
+          onOpenMeter={(trnId) => {
+            setWorkerMap(null);
+            setMeterTrnId(trnId);
+          }}
+          onClose={() => setWorkerMap(null)}
+        />
       ) : null}
 
       {meterTrnId ? (
@@ -1285,6 +1304,7 @@ const styles = {
     color: "#64748b",
   },
   workerSub: { display: "block", fontSize: 11, color: "#64748b" },
+  numericCell: { fontVariantNumeric: "tabular-nums" },
   total: { fontSize: 15, fontWeight: 700, color: "#0f172a" },
   rejected: { color: "#A32D2D" },
   aside: { margin: 0, fontSize: 12, color: "#78350f" },

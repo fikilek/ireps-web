@@ -46,8 +46,11 @@ const refused = (over = {}) =>
     ...over,
   });
 
-test("the four states a job can be in, and Progress is not among them", () => {
-  assert.deepEqual(ITO_STATES.map((s) => s.key), ["CREATED", "ISSUED", "ACCEPTED", "COMPLETED"]);
+test("the six ITO worker states, and Progress is not among them", () => {
+  assert.deepEqual(
+    ITO_STATES.map((s) => s.key),
+    ["CREATED", "ISSUED", "ACCEPTED", "COMPLETED", "QA PASS", "QA FAIL"],
+  );
 });
 
 test("a worker's columns are what he holds or held, and a refusal is not one", () => {
@@ -55,6 +58,8 @@ test("a worker's columns are what he holds or held, and a refusal is not one", (
   assert.equal(columnFor("REASSIGNED"), "issued", "a reassign is waiting to be accepted");
   assert.equal(columnFor("ACCEPTED"), "accepted");
   assert.equal(columnFor("COMPLETED"), "completed");
+  assert.equal(columnFor("QA PASS"), "qaPass");
+  assert.equal(columnFor("QA FAIL"), "qaFail");
 
   // A job nobody holds is nobody's, so it has no column on a table about
   // workers. It is read in the Created view instead (DR-R001 9.2).
@@ -100,14 +105,24 @@ test("a worker who holds nothing but refused something still gets a row", () => 
 
 test("the Total is the sum of the columns beside it", () => {
   const rows = buildWorkerRows({
-    trns: [job(), job({ workflowState: "ACCEPTED" }), job({ workflowState: "COMPLETED" }), refused()],
+    trns: [
+      job(),
+      job({ workflowState: "ACCEPTED" }),
+      job({ workflowState: "COMPLETED" }),
+      job({ workflowState: "QA PASS" }),
+      job({ workflowState: "QA FAIL" }),
+      refused(),
+    ],
     nowMs: NOW,
   });
 
   const peter = rows.find((r) => r.uid === "u1");
 
-  assert.equal(peter.issued + peter.accepted + peter.completed, peter.total);
-  assert.equal(peter.total, 3);
+  assert.equal(
+    peter.issued + peter.accepted + peter.completed + peter.qaPass + peter.qaFail,
+    peter.total,
+  );
+  assert.equal(peter.total, 5);
   assert.equal(peter.refused, 0, "the refusal was Kaiser's, not his");
 });
 
@@ -147,6 +162,14 @@ test("the figures above the table are the sum of the rows beneath it", () => {
         workflowState: "COMPLETED",
         assignment: { targets: [{ type: "USER", id: "u2", name: "B" }] },
       }),
+      job({
+        workflowState: "QA PASS",
+        assignment: { targets: [{ type: "USER", id: "u2", name: "B" }] },
+      }),
+      job({
+        workflowState: "QA FAIL",
+        assignment: { targets: [{ type: "USER", id: "u2", name: "B" }] },
+      }),
       refused(),
     ],
     nowMs: NOW,
@@ -158,9 +181,11 @@ test("the figures above the table are the sum of the rows beneath it", () => {
       issued: acc.issued + r.issued,
       accepted: acc.accepted + r.accepted,
       completed: acc.completed + r.completed,
+      qaPass: acc.qaPass + r.qaPass,
+      qaFail: acc.qaFail + r.qaFail,
       refused: acc.refused + r.refused,
     }),
-    { issued: 0, accepted: 0, completed: 0, refused: 0 },
+    { issued: 0, accepted: 0, completed: 0, qaPass: 0, qaFail: 0, refused: 0 },
   );
 
   assert.deepEqual(
@@ -168,11 +193,16 @@ test("the figures above the table are the sum of the rows beneath it", () => {
       issued: totals.issued,
       accepted: totals.accepted,
       completed: totals.completed,
+      qaPass: totals.qaPass,
+      qaFail: totals.qaFail,
       refused: totals.refused,
     },
     summed,
   );
-  assert.equal(totals.total, totals.issued + totals.accepted + totals.completed);
+  assert.equal(
+    totals.total,
+    totals.issued + totals.accepted + totals.completed + totals.qaPass + totals.qaFail,
+  );
 });
 
 test("refusals are said in words beneath the table, never dropped", () => {
@@ -498,4 +528,86 @@ test("12B: a reader's own sort wins over the opening order", async () => {
 
   assert.match(src, /if \(sort\?\.key\) return sortIrepsTableRows\(filtered, columns, sort\);/);
   assert.match(src, /return openingOrder\(filtered\);/);
+});
+
+test("ITO v2: KPIs, Per worker columns, view buttons, Map modal, and IrepsTable header alignment", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(
+    new URL("../src/pages/operations/ItoDashboardPage.jsx", import.meta.url),
+    "utf8",
+  );
+  const table = await readFile(
+    new URL("../src/components/table/IrepsTable.jsx", import.meta.url),
+    "utf8",
+  );
+
+  // Per area and On the map buttons removed
+  assert.doesNotMatch(page, /label: "Per area"/);
+  assert.doesNotMatch(page, /label: "On the map"/);
+
+  // Oldest waiting KPI and Oldest waiting / Last heard from columns removed
+  assert.doesNotMatch(page, /key: "oldest"/);
+  assert.doesNotMatch(page, /key: "oldestWaiting"/);
+  assert.doesNotMatch(page, /key: "lastHeard"/);
+
+  // 7 KPIs + 9 Per worker columns in exact order
+  const figuresBlock = page.slice(page.indexOf("const figures = ["), page.indexOf("const columns = useMemo"));
+  assert.deepEqual(
+    [...figuresBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    ["Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL", "Refused"],
+  );
+
+  const colsStart = page.indexOf("const columns = useMemo");
+  const colsBlock = page.slice(colsStart, page.indexOf("], []);", colsStart));
+  assert.deepEqual(
+    [...colsBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    ["Field worker", "Map", "Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL", "Refused"],
+  );
+
+  // Map icon omitted for unheld / Total = 0 rows
+  assert.match(colsBlock, /!row\.unheld && row\.total > 0/);
+  assert.match(page, /WorkerMetersMapModal/);
+
+  // IrepsTable header aligns with column.align
+  assert.match(table, /textAlign: column\.align \|\| "left"/);
+  assert.match(table, /justifyContent: "flex-end"/);
+});
+
+test("ITO v2: workerMetersMap resolves meter GPS, premise GPS fallback, and reports missing GPS honestly", async () => {
+  const { resolveWorkerMapPoints } = await import(
+    "../src/pages/operations/ito-dashboard/workerMetersMap.js"
+  );
+
+  const jobs = [
+    { id: "J1", astId: "A1", premiseId: "P1", meterNo: "M1", letter: "DCN", state: "Issued", erfNo: "10", address: "1 Main" },
+    { id: "J2", astId: "A2", premiseId: "P2", meterNo: "M2", letter: "RCN", state: "Qa pass", erfNo: "11", address: "2 Main" },
+    { id: "J3", astId: "A3", premiseId: "P3", meterNo: "M3", letter: "INSP", state: "Qa fail", erfNo: "12", address: "3 Main" },
+    { id: "J4", astId: "A1", premiseId: "P1", meterNo: "M1", letter: "INSP", state: "Accepted", erfNo: "10", address: "1 Main" },
+  ];
+
+  const { located, missingGps } = resolveWorkerMapPoints({
+    jobs,
+    metersById: {
+      A1: { ast: { location: { gps: { lat: -26.1, lng: 28.1 } } } },
+      A3: { ast: { location: { gps: { lat: 0, lng: 0 } } } },
+    },
+    premisesById: {
+      P1: { location: { lat: -26.2, lng: 28.2 } },
+      P2: { location: { lat: -26.3, lng: 28.3 } },
+    },
+  });
+
+  assert.equal(located.length, 3);
+  assert.equal(missingGps.length, 1);
+  assert.equal(missingGps[0].id, "J3");
+
+  const j1 = located.find((x) => x.id === "J1");
+  const j2 = located.find((x) => x.id === "J2");
+  const j4 = located.find((x) => x.id === "J4");
+
+  assert.equal(j1.gpsSource, "Meter GPS");
+  assert.equal(j1.exactLat, -26.1);
+  assert.equal(j2.gpsSource, "Premise GPS");
+  assert.equal(j2.status.label, "QA PASS");
+  assert.ok(j4.lat !== j1.lat || j4.lng !== j1.lng, "overlapping jobs on same meter separate slightly");
 });

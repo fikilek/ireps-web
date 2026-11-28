@@ -22,7 +22,6 @@ import { ITO_TRANSACTIONS } from "../../../components/ito/itoTransactions.js";
 import { EXPIRES_AFTER_MS } from "../../../../functions/meterLifecycle/trnStateMachine.js";
 import {
   ITO_ACCEPTED_STATES,
-  ITO_COMPLETED_STATES,
   ITO_CREATED_STATES,
   ITO_ISSUED_STATES,
   ITO_TRN_TYPES,
@@ -48,6 +47,8 @@ export const ITO_STATES = Object.freeze([
   { key: "ISSUED", label: "Issued" },
   { key: "ACCEPTED", label: "Accepted" },
   { key: "COMPLETED", label: "Completed" },
+  { key: "QA PASS", label: "QA PASS" },
+  { key: "QA FAIL", label: "QA FAIL" },
 ]);
 
 /** The short letters the office knows each transaction by. `DR-R001` 3.2. */
@@ -62,16 +63,21 @@ export const ITO_TRN_LETTERS = Object.freeze({
 const text = (value) => String(value ?? "").trim();
 const upper = (value) => text(value).toUpperCase();
 
-/** Which of the four columns a job sits in, or null when it sits in none. */
+/** Which of the five worker columns a job sits in, or null when it sits in none. */
 export function columnFor(state) {
   const value = upper(state);
 
   if (ITO_ISSUED_STATES.includes(value)) return "issued";
   if (ITO_ACCEPTED_STATES.includes(value)) return "accepted";
-  if (ITO_COMPLETED_STATES.includes(value)) return "completed";
+  if (value === "COMPLETED") return "completed";
+  if (value === "QA PASS") return "qaPass";
+  if (value === "QA FAIL") return "qaFail";
 
   return null;
 }
+
+const isFinishedColumn = (column) =>
+  column === "completed" || column === "qaPass" || column === "qaFail";
 
 /**
  * Is this job waiting in the pool with nobody on it?
@@ -192,7 +198,7 @@ export function selectItoWork(
 
 // What a worker holds, or held. A refusal is not among them: it is
 // something he did, counted apart and shown outside his total.
-const emptyCounts = () => ({ issued: 0, accepted: 0, completed: 0 });
+const emptyCounts = () => ({ issued: 0, accepted: 0, completed: 0, qaPass: 0, qaFail: 0 });
 
 /**
  * A row per worker: what he holds, how it is spread across the four states,
@@ -521,6 +527,8 @@ export function summariseWorkers(rows) {
     totals.issued += row.issued || 0;
     totals.accepted += row.accepted || 0;
     totals.completed += row.completed || 0;
+    totals.qaPass += row.qaPass || 0;
+    totals.qaFail += row.qaFail || 0;
     totals.refused += row.refused || 0;
     totals.total += row.total || 0;
 
@@ -730,7 +738,7 @@ export function buildWorkerJobRows(work, uid, nowMs) {
       // Anything iREPS cannot place is kept too, for the reason it always
       // was: a record nobody can see is a record nobody fixes. It keeps its
       // raw word and is offered no action.
-      return ["issued", "accepted", "completed"].includes(placed) || placed === null;
+      return ["issued", "accepted", "completed", "qaPass", "qaFail"].includes(placed) || placed === null;
     })
     .map((trn) => {
       const state = columnFor(readWorkflowState(trn));
@@ -765,7 +773,7 @@ export function buildWorkerJobRows(work, uid, nowMs) {
         // ISSUED, ACCEPTED or COMPLETED, written as iREPS writes it.
         state: titleCase(readWorkflowState(trn)) || NAV,
         isIssued: state === "issued",
-        isCompleted: state === "completed",
+        isCompleted: isFinishedColumn(state),
         // A state the five cannot place. It is drawn and counted, and no
         // action is offered on it - the machine would refuse one anyway, and
         // offering a button that cannot work is worse than offering none.
@@ -796,6 +804,6 @@ export function countWorkerCompleted(work, uid) {
   return (Array.isArray(work) ? work : []).filter((trn) => {
     const holder = holderOf(trn);
 
-    return holder && holder.id === wanted && columnFor(readWorkflowState(trn)) === "completed";
+    return holder && holder.id === wanted && isFinishedColumn(columnFor(readWorkflowState(trn)));
   }).length;
 }
