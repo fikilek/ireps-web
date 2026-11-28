@@ -59,6 +59,7 @@ import {
   countWorkerCompleted,
   buildWorkerRows,
   describeTicks,
+  filterItoWorkByKpi,
   monitoringAside,
   selectItoWork,
   summariseWorkers,
@@ -249,6 +250,12 @@ export default function ItoDashboardPage() {
   const [meterTrnId, setMeterTrnId] = useState(null);
   const [mapView, setMapView] = useState(null);
   const [workerMap, setWorkerMap] = useState(null);
+  const [kpiFilter, setKpiFilter] = useState(null);
+
+  const kpiFilteredWork = useMemo(
+    () => filterItoWorkByKpi(work, kpiFilter),
+    [work, kpiFilter],
+  );
 
   // The premise and the meter, for the pins. Read only when a map is open.
   const { data: pinMeter } = useGetMeterByIdQuery(mapView?.astId || skipToken);
@@ -301,18 +308,18 @@ export default function ItoDashboardPage() {
   const [worker, setWorker] = useState(null);
 
   const workerJobs = useMemo(
-    () => buildWorkerJobRows(work, worker?.uid, nowMs),
-    [work, worker, nowMs],
+    () => buildWorkerJobRows(kpiFilteredWork, worker?.uid, nowMs),
+    [kpiFilteredWork, worker, nowMs],
   );
 
   const workerCompleted = useMemo(
-    () => countWorkerCompleted(work, worker?.uid),
-    [work, worker],
+    () => countWorkerCompleted(kpiFilteredWork, worker?.uid),
+    [kpiFilteredWork, worker],
   );
 
   const workerMapJobs = useMemo(
-    () => (workerMap ? buildWorkerJobRows(work, workerMap.uid, nowMs) : []),
-    [work, workerMap, nowMs],
+    () => (workerMap ? buildWorkerJobRows(kpiFilteredWork, workerMap.uid, nowMs) : []),
+    [kpiFilteredWork, workerMap, nowMs],
   );
 
   // Which of his jobs the office has ticked. `DR-R001` 9.3: this page is
@@ -618,15 +625,27 @@ export default function ItoDashboardPage() {
     [role, busyId],
   );
 
-  const rows = useMemo(
+  const unfilteredRows = useMemo(
     () => buildWorkerRows({ trns: work, usersById, liveByUid, nowMs }),
     [work, usersById, liveByUid, nowMs],
   );
 
-  // The figures total THE ROWS THE TABLE IS SHOWING, not the whole ward, so
-  // they can never disagree with what is beneath them. Tick DCN only, or
-  // filter a column, and they move with it. A figure that stands apart from
-  // its rows is how two places come to hold one number and drift.
+  const rows = useMemo(() => {
+    if (!kpiFilter) return unfilteredRows;
+
+    const built = buildWorkerRows({
+      trns: kpiFilteredWork,
+      usersById,
+      liveByUid,
+      nowMs,
+    });
+
+    return kpiFilter === "refused" ? built.filter((row) => row.refused > 0) : built;
+  }, [kpiFilter, unfilteredRows, kpiFilteredWork, usersById, liveByUid, nowMs]);
+
+  // The figures total THE ROWS THE TABLE IS SHOWING when no KPI card is
+  // selected, and preserve the ward KPI totals when a KPI card is filtering
+  // the rows below so clicking a KPI narrows TRNs without zeroing the other KPIs.
   const [shownRows, setShownRows] = useState(null);
 
   // Stable, because IrepsTable reports its rows from an effect keyed on the
@@ -637,8 +656,14 @@ export default function ItoDashboardPage() {
 
   const ticks = describeTicks(trnTypes);
 
-  const totals = useMemo(() => summariseWorkers(visible), [visible]);
-  const aside = useMemo(() => monitoringAside(visible, work), [visible, work]);
+  const totals = useMemo(
+    () => summariseWorkers(kpiFilter ? unfilteredRows : visible),
+    [kpiFilter, unfilteredRows, visible],
+  );
+  const aside = useMemo(
+    () => monitoringAside(kpiFilter ? rows : visible, kpiFilteredWork),
+    [kpiFilter, rows, visible, kpiFilteredWork],
+  );
 
   // The columns' totals over the rows shown. A refusal is not a column -
   // it is something a worker did, so it sits outside the total (`DR-R001` 5.1).
@@ -651,6 +676,9 @@ export default function ItoDashboardPage() {
     { key: "qaFail", label: "QA FAIL", value: totals.qaFail },
     { key: "refused", label: "Refused", value: totals.refused, attention: true },
   ];
+  const activeKpiLabel = kpiFilter
+    ? figures.find((figure) => figure.key === kpiFilter)?.label || kpiFilter
+    : "";
 
   const columns = useMemo(() => [
     {
@@ -843,23 +871,47 @@ export default function ItoDashboardPage() {
         </>
       ) : view === "worker" ? (
         <>
-          <div style={styles.figures}>
-            {figures.map((figure) => (
-              <div
-                key={figure.key}
-                style={{
-                  ...styles.figure,
-                  ...(figure.lead ? styles.figureLead : null),
-                  ...(figure.attention && Number(figure.value) > 0 ? styles.figureAttention : null),
-                  ...(figure.quiet ? styles.figureQuiet : null),
-                }}
-              >
-                <p style={figure.lead ? { ...styles.figureValue, ...styles.figureValueLead } : styles.figureValue}>
-                  {figure.value}
-                </p>
-                <p style={styles.figureLabel}>{figure.label}</p>
-              </div>
-            ))}
+          <div style={styles.figures} role="group" aria-label="KPI filters">
+            {figures.map((figure) => {
+              const isSelected = figure.key === "total" ? !kpiFilter : kpiFilter === figure.key;
+              const isFilterHighlight = Boolean(kpiFilter) && kpiFilter === figure.key;
+
+              return (
+                <button
+                  key={figure.key}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    setKpiFilter((current) =>
+                      figure.key === "total" || current === figure.key ? null : figure.key,
+                    )
+                  }
+                  title={
+                    figure.key === "total"
+                      ? "Show all transactions"
+                      : isSelected
+                        ? `Clear ${figure.label} filter`
+                        : `Filter transactions to ${figure.label}`
+                  }
+                  style={{
+                    ...styles.figure,
+                    ...(figure.lead && !kpiFilter ? styles.figureLead : null),
+                    ...(figure.attention && Number(figure.value) > 0 ? styles.figureAttention : null),
+                    ...(figure.quiet ? styles.figureQuiet : null),
+                    ...(isFilterHighlight
+                      ? figure.attention
+                        ? styles.figureAttentionActive
+                        : styles.figureActive
+                      : null),
+                  }}
+                >
+                  <p style={figure.lead ? { ...styles.figureValue, ...styles.figureValueLead } : styles.figureValue}>
+                    {figure.value}
+                  </p>
+                  <p style={styles.figureLabel}>{figure.label}</p>
+                </button>
+              );
+            })}
           </div>
 
           <IrepsTable
@@ -868,10 +920,16 @@ export default function ItoDashboardPage() {
             rows={rows}
             rowKey={(row, index) => row.uid || `unheld-${index}`}
             loading={trns.isLoading}
-            emptyText="No office-issued work in this ward matches the ticks."
+            emptyText={
+              kpiFilter
+                ? `No office-issued work in this ward matches ${activeKpiLabel}.`
+                : "No office-issued work in this ward matches the ticks."
+            }
             // The worker's name never scrolls away from his numbers.
             stickyFirstColumn
             onRowsShown={handleRowsShown}
+            extraFiltersActive={Boolean(kpiFilter)}
+            onClearFilters={() => setKpiFilter(null)}
             // `DR-R001` 9.3: clicking a field worker opens his page. The row
             // for work NOBODY holds opens the pool instead - there is no
             // person there to have a page.
@@ -966,8 +1024,14 @@ export default function ItoDashboardPage() {
             rows={workerJobs}
             rowKey={(row, index) => row.id || `job-${index}`}
             loading={trns.isLoading}
-            emptyText={`${worker.name} is holding nothing in this ward.`}
+            emptyText={
+              kpiFilter
+                ? `${worker.name} has no ${activeKpiLabel} transactions in this ward.`
+                : `${worker.name} is holding nothing in this ward.`
+            }
             stickyColumnKeys={["pick", "meterNo"]}
+            extraFiltersActive={Boolean(kpiFilter)}
+            onClearFilters={() => setKpiFilter(null)}
           />
 
           <p style={styles.footnote}>
@@ -1295,9 +1359,23 @@ const styles = {
     border: "1px solid #e2e8f0",
     borderRadius: 12,
     padding: "10px 13px",
+    textAlign: "left",
+    font: "inherit",
+    cursor: "pointer",
+    transition: "border-color 120ms ease, background 120ms ease, box-shadow 120ms ease",
   },
   figureLead: { borderColor: "#0f172a" },
   figureAttention: { background: "#fff5f5", borderColor: "#fecaca" },
+  figureActive: {
+    borderColor: "#185FA5",
+    background: "#eff6ff",
+    boxShadow: "0 0 0 2px rgba(24, 95, 165, 0.16)",
+  },
+  figureAttentionActive: {
+    borderColor: "#A32D2D",
+    background: "#fee2e2",
+    boxShadow: "0 0 0 2px rgba(163, 45, 45, 0.16)",
+  },
   figureQuiet: { borderStyle: "dashed", borderColor: "#b45309" },
   figureValue: { margin: 0, fontSize: 22, fontWeight: 600, color: "#0f172a" },
   figureValueLead: { fontSize: 26, fontWeight: 700 },

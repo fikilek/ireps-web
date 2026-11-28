@@ -91,6 +91,24 @@ export function isWaitingToBeGivenOut(trn) {
 }
 
 /**
+ * Filter office-issued ITO work down to the TRNs belonging to one KPI card.
+ * Returning all TRNs when no KPI filter (or `"total"`) is active lets the
+ * KPI strip keep showing ward totals while narrowing the worker & TRN tables.
+ */
+export function filterItoWorkByKpi(work, kpiKey) {
+  const list = Array.isArray(work) ? work : [];
+  const key = text(kpiKey);
+
+  if (!key || key === "total") return list;
+
+  if (key === "refused") {
+    return list.filter((trn) => refusalsOn(trn).length > 0);
+  }
+
+  return list.filter((trn) => columnFor(readWorkflowState(trn)) === key);
+}
+
+/**
  * The one worker a job is sitting with, or null.
  *
  * THREE SHAPES REACH THIS SCREEN and it must read all of them. The raw

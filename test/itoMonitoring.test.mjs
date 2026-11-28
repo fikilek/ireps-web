@@ -619,3 +619,60 @@ test("ITO v2: workerMetersMap resolves meter GPS, premise GPS fallback, and repo
   assert.equal(j2.status.label, "QA PASS");
   assert.ok(j4.lat !== j1.lat || j4.lng !== j1.lng, "overlapping jobs on same meter separate slightly");
 });
+
+test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering ward totals", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const {
+    filterItoWorkByKpi,
+    buildWorkerRows,
+    buildWorkerJobRows,
+    summariseWorkers,
+  } = await import("../src/pages/operations/ito-dashboard/itoMonitoring.js");
+
+  const trns = [
+    job({ id: "t-issued", workflowState: "ISSUED", assignment: { targets: [{ type: "USER", id: "u1", name: "Siya" }] } }),
+    job({ id: "t-accepted", workflowState: "ACCEPTED", assignment: { targets: [{ type: "USER", id: "u1", name: "Siya" }] } }),
+    job({ id: "t-completed", workflowState: "COMPLETED", assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] } }),
+    job({ id: "t-qapass", workflowState: "QA PASS", assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] } }),
+    job({ id: "t-qafail", workflowState: "QA FAIL", assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] } }),
+    refused({ id: "t-refused" }),
+  ];
+
+  // Baseline totals over unfiltered work remain constant across KPI clicks.
+  const baselineTotals = summariseWorkers(buildWorkerRows({ trns, nowMs: NOW }));
+  assert.equal(baselineTotals.total, 5);
+  assert.equal(baselineTotals.issued, 1);
+  assert.equal(baselineTotals.accepted, 1);
+  assert.equal(baselineTotals.completed, 1);
+  assert.equal(baselineTotals.qaPass, 1);
+  assert.equal(baselineTotals.qaFail, 1);
+  assert.equal(baselineTotals.refused, 1);
+
+  assert.equal(filterItoWorkByKpi(trns, null).length, 6);
+  assert.equal(filterItoWorkByKpi(trns, "total").length, 6);
+  assert.deepEqual(filterItoWorkByKpi(trns, "issued").map((t) => t.id), ["t-issued"]);
+  assert.deepEqual(filterItoWorkByKpi(trns, "accepted").map((t) => t.id), ["t-accepted"]);
+  assert.deepEqual(filterItoWorkByKpi(trns, "completed").map((t) => t.id), ["t-completed"]);
+  assert.deepEqual(filterItoWorkByKpi(trns, "qaPass").map((t) => t.id), ["t-qapass"]);
+  assert.deepEqual(filterItoWorkByKpi(trns, "qaFail").map((t) => t.id), ["t-qafail"]);
+  assert.deepEqual(filterItoWorkByKpi(trns, "refused").map((t) => t.id), ["t-refused"]);
+
+  // Downstream Per worker + worker job list only show QA PASS TRNs when QA PASS is selected.
+  const qaPassWork = filterItoWorkByKpi(trns, "qaPass");
+  const qaPassWorkers = buildWorkerRows({ trns: qaPassWork, nowMs: NOW });
+  assert.deepEqual(qaPassWorkers.map((w) => w.uid), ["u2"]);
+  assert.deepEqual(buildWorkerJobRows(qaPassWork, "u2", NOW).map((j) => j.id), ["t-qapass"]);
+  assert.equal(buildWorkerJobRows(qaPassWork, "u1", NOW).length, 0);
+
+  // Page wiring assertions: KPI cards are buttons, totals use unfilteredRows when kpiFilter active,
+  // and Clear Filters resets kpiFilter.
+  const page = await readFile(
+    new URL("../src/pages/operations/ItoDashboardPage.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /filterItoWorkByKpi\(work, kpiFilter\)/);
+  assert.match(page, /summariseWorkers\(kpiFilter \? unfilteredRows : visible\)/);
+  assert.match(page, /aria-pressed=\{isSelected\}/);
+  assert.match(page, /extraFiltersActive=\{Boolean\(kpiFilter\)\}/);
+  assert.match(page, /onClearFilters=\{\(\) => setKpiFilter\(null\)\}/);
+});
