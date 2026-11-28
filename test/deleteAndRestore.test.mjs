@@ -721,24 +721,44 @@ test("QA PASS and QA FAIL have their own per-worker counts while counting under 
   assert.equal(countWorkerCompleted(wardTrns, "u-peter"), 4, "all 4 count under finished");
 });
 
-test("the oldest is first, because that is what the office came about", async () => {
+test("worker jobs sort latest Updated At first, with unreadable times at the bottom", async () => {
   const { buildWorkerJobRows } = await import(
     "../src/pages/operations/ito-dashboard/itoMonitoring.js"
   );
 
   const rows = buildWorkerJobRows(
     [
-      his("ISSUED", { trnId: "NEW", issuedAt: "2026-10-12T09:00:00.000Z" }),
-      his("ISSUED", { trnId: "OLD", issuedAt: "2026-10-10T23:45:00.000Z" }),
-      // No issue time at all - it cannot be placed in the order, so it goes
-      // last rather than being treated as the oldest thing on the page.
+      his("ISSUED", { trnId: "OLD", metadata: { updatedAt: "2026-10-10T23:45:00.000Z" } }),
+      his("ISSUED", { trnId: "NEW", metadata: { updatedAt: "2026-10-12T09:00:00.000Z" } }),
       his("ACCEPTED", { trnId: "NOSTAMP" }),
     ],
     KAISER,
     Date.parse("2026-10-12T12:00:00.000Z"),
   );
 
-  assert.deepEqual(rows.map((row) => row.id), ["OLD", "NEW", "NOSTAMP"]);
+  assert.deepEqual(rows.map((row) => row.id), ["NEW", "OLD", "NOSTAMP"]);
+  assert.equal(rows[0].updatedAt, "2026-10-12 11:00:00 SAST");
+  assert.equal(rows[0].lastUpdatedMs, Date.parse("2026-10-12T09:00:00.000Z"));
+  assert.equal(rows[2].updatedAt, "NAv");
+});
+
+test("worker details table uses shared Meter No / Trn Type columns, Status dropdown, Updated At before Unallocate, and hides Unallocate for Completed/QA PASS/QA FAIL", async () => {
+  const source = await read("../src/pages/operations/ItoDashboardPage.jsx");
+  const block = source.slice(source.indexOf("const workerJobColumns"));
+  const columns = block.slice(0, block.indexOf("const deletedColumns"));
+
+  assert.match(columns, /buildSharedMeterColumns\(/);
+  assert.match(columns, /label: "Status",\s*filter: "select"/);
+  assert.match(columns, /label: "Days Since Issue"/);
+  assert.match(columns, /label: "Time To Unallocate"/);
+  assert.match(columns, /label: "Updated At"/);
+  assert.ok(
+    columns.indexOf('label: "Updated At"') < columns.indexOf('label: "Unallocate"'),
+    "Updated At sits before Unallocate",
+  );
+  assert.match(columns, /row\.unplaceable \|\| row\.isCompleted \? null/);
+  assert.match(columns, /row\.isCompleted \? null/);
+  assert.match(source, /!row\.unplaceable && !row\.isCompleted/);
 });
 
 test("the three-day clock says what it is doing, in words", async () => {

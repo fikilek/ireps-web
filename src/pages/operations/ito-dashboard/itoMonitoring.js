@@ -688,6 +688,15 @@ export function formatSaDateTime(value) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} SAST`;
 }
 
+function sortByLatestUpdatedDesc(a, b) {
+  if (a.updatedAtMs !== b.updatedAtMs) {
+    if (a.updatedAtMs === null) return 1;
+    if (b.updatedAtMs === null) return -1;
+    return b.updatedAtMs - a.updatedAtMs;
+  }
+  return String(a.meterNo).localeCompare(String(b.meterNo));
+}
+
 /** One row per job in the bin, sorted with the latest update on top. */
 export function buildDeletedRows(work, nowMs) {
   return (Array.isArray(work) ? work : [])
@@ -711,14 +720,7 @@ export function buildDeletedRows(work, nowMs) {
         binnedFor: describeAge(deletedAtMs, nowMs),
       };
     })
-    .sort((a, b) => {
-      if (a.updatedAtMs !== b.updatedAtMs) {
-        if (a.updatedAtMs === null) return 1;
-        if (b.updatedAtMs === null) return -1;
-        return b.updatedAtMs - a.updatedAtMs;
-      }
-      return String(a.meterNo).localeCompare(String(b.meterNo));
-    });
+    .sort(sortByLatestUpdatedDesc);
 }
 
 /**
@@ -792,7 +794,9 @@ export function buildWorkerJobRows(work, uid, nowMs) {
     })
     .map((trn) => {
       const state = columnFor(readWorkflowState(trn));
-      const issuedAtMs = Date.parse(String(trn?.issuedAt ?? "")) || null;
+      const issuedAtMs = toMs(trn?.issuedAt ?? trn?.workflow?.issuedAt);
+      const updatedAtRaw = trn?.metadata?.updatedAt ?? trn?.updatedAt;
+      const updatedAtMs = toMs(updatedAtRaw);
 
       return {
         ...baseTrnIdentityFields(trn),
@@ -822,16 +826,12 @@ export function buildWorkerJobRows(work, uid, nowMs) {
         heldFor: describeAge(issuedAtMs, nowMs),
         expires: describeExpiry(trn, nowMs),
         issuedAtMs,
+        updatedAt: formatSaDateTime(updatedAtRaw),
+        updatedAtMs,
+        lastUpdatedMs: updatedAtMs,
       };
     })
-    .sort((a, b) => {
-      // The oldest first: that is the one the office is here about.
-      if (a.issuedAtMs === b.issuedAtMs) return String(a.meterNo).localeCompare(String(b.meterNo));
-      if (a.issuedAtMs === null) return 1;
-      if (b.issuedAtMs === null) return -1;
-
-      return a.issuedAtMs - b.issuedAtMs;
-    });
+    .sort(sortByLatestUpdatedDesc);
 }
 
 /** What he has finished, which is his but is not a load. */
