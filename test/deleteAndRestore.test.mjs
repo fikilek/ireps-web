@@ -998,11 +998,23 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   assert.match(layout, /return "Adhoc Workorders \(Individual\)"/);
   assert.match(page, />Adhoc Workorders \(Individual\)</);
 
-  // Deleted columns order and labels
+  // Deleted columns order and labels (first 4 harmonised via buildSharedMeterColumns with Waiting)
+  const sharedBlock = page.slice(
+    page.indexOf("function buildSharedMeterColumns"),
+    page.indexOf("export default function ItoDashboardPage"),
+  );
+  const sharedLabels = [...sharedBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(sharedLabels, ["Meter No", "Trn Type", "ERF", "Address"]);
+
+  const waitStart = page.indexOf("const waitingColumns = useMemo");
+  const waitBlock = page.slice(waitStart, page.indexOf("const workerJobColumns = useMemo", waitStart));
+  assert.match(waitBlock, /buildSharedMeterColumns\(/);
+
   const delStart = page.indexOf("const deletedColumns = useMemo");
   const delBlock = page.slice(delStart, page.indexOf("const rows = useMemo", delStart));
+  assert.match(delBlock, /buildSharedMeterColumns\(/);
   assert.deepEqual(
-    [...delBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    [...sharedLabels, ...[...delBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])],
     [
       "Meter No",
       "Trn Type",
@@ -1018,6 +1030,29 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   );
   assert.match(delBlock, /ask\("FINAL_DELETE", row\)/);
   assert.match(delBlock, /canManageItoWork\(role\)/);
+
+  // Deleted rows carry astId, erfId, premiseId, wardPcode, wardNo for Meter & BoundaryMap modals (ignoring NAv)
+  const deletedRows = buildDeletedRows(
+    [
+      job("DELETED", {
+        astId: "AST_9",
+        erfId: "ERF_9",
+        premiseId: "PRM_9",
+        wardPcode: "ZA5241006",
+        wardNo: "006",
+      }),
+      job("DELETED", { trnId: "NAV_IDS", astId: "NAv", erfId: "NAv", premiseId: "NAv" }),
+    ],
+    Date.parse("2026-10-12T12:00:00.000Z"),
+  );
+  const withIds = deletedRows.find((r) => r.id === "T_DELETED");
+  const withNav = deletedRows.find((r) => r.id === "NAV_IDS");
+  assert.equal(withIds.astId, "AST_9");
+  assert.equal(withIds.erfId, "ERF_9");
+  assert.equal(withIds.premiseId, "PRM_9");
+  assert.equal(withIds.wardPcode, "ZA5241006");
+  assert.equal(withIds.wardNo, "006");
+  assert.equal(withNav.erfId, "");
 
   const builtFinal = buildManageRequest({ action: "FINAL_DELETE", trnId: "TRN_DEL_1" });
   assert.equal(builtFinal.ok, true);

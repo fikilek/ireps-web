@@ -602,6 +602,30 @@ export function waitingSinceMs(trn) {
   return null;
 }
 
+const cleanId = (value) => {
+  const s = text(value);
+  return s && upper(s) !== "NAV" ? s : "";
+};
+
+function baseTrnIdentityFields(trn) {
+  const trnType = readTrnType(trn);
+
+  return {
+    id: String(trn?.trnId || trn?.id || ""),
+    letter: ITO_TRN_LETTERS[trnType] || NAV,
+    trnType,
+    work: workFor(trnType),
+    meterNo: String(trn?.astNo || NAV),
+    astId: cleanId(trn?.astId),
+    erfNo: String(trn?.erfNo || NAV),
+    erfId: cleanId(trn?.erfId),
+    premiseId: cleanId(trn?.premiseId),
+    wardPcode: text(trn?.wardPcode),
+    wardNo: text(trn?.wardNo),
+    address: String(trn?.address || NAV),
+  };
+}
+
 /** One row per job waiting to be given out. `DR-R001` 9.2. */
 export function buildWaitingRows(work, nowMs) {
   return (Array.isArray(work) ? work : [])
@@ -611,20 +635,7 @@ export function buildWaitingRows(work, nowMs) {
       const last = refusals[refusals.length - 1] || null;
 
       return {
-        id: String(trn?.trnId || trn?.id || ""),
-        letter: ITO_TRN_LETTERS[readTrnType(trn)] || NAV,
-        trnType: readTrnType(trn),
-        // The work this transaction is, in the word the ITO page's address
-        // uses - so the row can open that page on this very job.
-        work: workFor(readTrnType(trn)),
-        meterNo: String(trn?.astNo || NAV),
-        astId: text(trn?.astId),
-        erfNo: String(trn?.erfNo || NAV),
-        erfId: text(trn?.erfId),
-        premiseId: text(trn?.premiseId),
-        wardPcode: text(trn?.wardPcode),
-        wardNo: text(trn?.wardNo),
-        address: String(trn?.address || NAV),
+        ...baseTrnIdentityFields(trn),
         refusals,
         // WHO refused it and WHY, in two columns rather than one sentence
         // (owner, 12 October 2026). A job made and never allocated has
@@ -690,11 +701,7 @@ export function buildDeletedRows(work, nowMs) {
       const updatedAtMs = toMs(updatedAtRaw);
 
       return {
-        id: String(trn?.trnId || trn?.id || ""),
-        letter: ITO_TRN_LETTERS[readTrnType(trn)] || NAV,
-        meterNo: String(trn?.astNo || NAV),
-        erfNo: String(trn?.erfNo || NAV),
-        address: String(trn?.address || NAV),
+        ...baseTrnIdentityFields(trn),
         why: text(trn?.deleteReason ?? trn?.workflow?.deleteReason) || NAV,
         by: text(trn?.deletedByUser ?? trn?.workflow?.deletedByUser) || NAV,
         updatedAt: formatSaDateTime(updatedAtRaw),
@@ -788,18 +795,7 @@ export function buildWorkerJobRows(work, uid, nowMs) {
       const issuedAtMs = Date.parse(String(trn?.issuedAt ?? "")) || null;
 
       return {
-        id: String(trn?.trnId || trn?.id || ""),
-        letter: ITO_TRN_LETTERS[readTrnType(trn)] || NAV,
-        trnType: readTrnType(trn),
-        work: workFor(readTrnType(trn)),
-        meterNo: String(trn?.astNo || NAV),
-        astId: text(trn?.astId),
-        erfNo: String(trn?.erfNo || NAV),
-        erfId: text(trn?.erfId),
-        premiseId: text(trn?.premiseId),
-        wardPcode: text(trn?.wardPcode),
-        wardNo: text(trn?.wardNo),
-        address: String(trn?.address || NAV),
+        ...baseTrnIdentityFields(trn),
         // The office's own reason for sending it, in the words it chose.
         reason:
           text(trn?.instructionReasonWords) ||

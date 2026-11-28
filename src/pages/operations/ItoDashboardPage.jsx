@@ -90,6 +90,71 @@ function toggle(list, value) {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
 
+function buildSharedMeterColumns({ setMeterTrnId, setMapView }) {
+  return [
+    {
+      key: "meterNo",
+      label: "Meter No",
+      filter: "text",
+      sortable: true,
+      minWidth: 140,
+      value: (row) => row.meterNo,
+      // The same window the TRN Registry opens for a meter. One window for
+      // one thing, wherever the office is standing.
+      render: (row) => (
+        <DataActionButton
+          icon={<MeterActionIcon />}
+          onClick={() => setMeterTrnId(row.id)}
+          title={`Everything iREPS holds about meter ${row.meterNo}`}
+        >
+          {row.meterNo}
+        </DataActionButton>
+      ),
+    },
+    { key: "letter", label: "Trn Type", filter: "text", sortable: true, value: (row) => row.letter },
+    {
+      key: "erfNo",
+      label: "ERF",
+      filter: "text",
+      sortable: true,
+      value: (row) => row.erfNo,
+      render: (row) =>
+        row.erfId ? (
+          <DataActionButton
+            icon={<ErfActionIcon />}
+            onClick={() => setMapView({ ...row, withPins: false })}
+            title={`ERF ${row.erfNo} on the map`}
+          >
+            {row.erfNo}
+          </DataActionButton>
+        ) : (
+          // No ERF id, no boundary to draw. Said rather than offered as a
+          // button that does nothing.
+          row.erfNo
+        ),
+    },
+    {
+      key: "address",
+      label: "Address",
+      filter: "text",
+      sortable: true,
+      value: (row) => row.address,
+      render: (row) =>
+        row.erfId ? (
+          <DataActionButton
+            icon={<PremiseActionIcon />}
+            onClick={() => setMapView({ ...row, withPins: true })}
+            title="The premise and the meter on the map"
+          >
+            {row.address}
+          </DataActionButton>
+        ) : (
+          row.address
+        ),
+    },
+  ];
+}
+
 export default function ItoDashboardPage() {
   const { activeWorkbase, role } = useAuth();
   const lmPcode = getActiveLmPcode(activeWorkbase);
@@ -327,66 +392,7 @@ export default function ItoDashboardPage() {
 
   const waitingColumns = useMemo(
     () => [
-      {
-        key: "meterNo",
-        label: "Meter",
-        filter: "text",
-        sortable: true,
-        minWidth: 140,
-        value: (row) => row.meterNo,
-        // The same window the TRN Registry opens for a meter. One window for
-        // one thing, wherever the office is standing.
-        render: (row) => (
-          <DataActionButton
-            icon={<MeterActionIcon />}
-            onClick={() => setMeterTrnId(row.id)}
-            title={`Everything iREPS holds about meter ${row.meterNo}`}
-          >
-            {row.meterNo}
-          </DataActionButton>
-        ),
-      },
-      { key: "letter", label: "Work", filter: "text", sortable: true, value: (row) => row.letter },
-      {
-        key: "erfNo",
-        label: "ERF",
-        filter: "text",
-        sortable: true,
-        value: (row) => row.erfNo,
-        render: (row) =>
-          row.erfId ? (
-            <DataActionButton
-              icon={<ErfActionIcon />}
-              onClick={() => setMapView({ ...row, withPins: false })}
-              title={`ERF ${row.erfNo} on the map`}
-            >
-              {row.erfNo}
-            </DataActionButton>
-          ) : (
-            // No ERF id, no boundary to draw. Said rather than offered as a
-            // button that does nothing.
-            row.erfNo
-          ),
-      },
-      {
-        key: "address",
-        label: "Address",
-        filter: "text",
-        sortable: true,
-        value: (row) => row.address,
-        render: (row) =>
-          row.erfId ? (
-            <DataActionButton
-              icon={<PremiseActionIcon />}
-              onClick={() => setMapView({ ...row, withPins: true })}
-              title="The premise and the meter on the map"
-            >
-              {row.address}
-            </DataActionButton>
-          ) : (
-            row.address
-          ),
-      },
+      ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
       // WHO refused it and WHY, in two columns (owner, 12 October 2026), so
       // each can be filtered and sorted on its own.
       { key: "rejectedBy", label: "Rejected by", filter: "text", sortable: true, value: (row) => row.rejectedBy },
@@ -590,10 +596,7 @@ export default function ItoDashboardPage() {
 
   const deletedColumns = useMemo(
     () => [
-      { key: "meterNo", label: "Meter No", filter: "text", sortable: true, minWidth: 140, value: (row) => row.meterNo },
-      { key: "letter", label: "Trn Type", filter: "text", sortable: true, value: (row) => row.letter },
-      { key: "erfNo", label: "ERF", filter: "text", sortable: true, value: (row) => row.erfNo },
-      { key: "address", label: "Address", filter: "text", sortable: true, value: (row) => row.address },
+      ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
       { key: "why", label: "Why Deleted", filter: "text", sortable: true, value: (row) => row.why },
       { key: "by", label: "Deleted By", filter: "text", sortable: true, value: (row) => row.by },
       {
