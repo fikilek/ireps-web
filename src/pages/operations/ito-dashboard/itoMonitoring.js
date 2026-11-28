@@ -652,23 +652,66 @@ export function workFor(trnType) {
   return found ? found.work : "";
 }
 
-/** One row per job in the bin, and what it would take to bring it back. */
+const SAST = "Africa/Johannesburg";
+
+/** Format any timestamp/ISO date in Africa/Johannesburg with explicit timezone label. */
+export function formatSaDateTime(value) {
+  if (!value || value === NAV) return NAV;
+
+  const ms = toMs(value);
+  if (ms === null) return NAV;
+
+  const parts = new Intl.DateTimeFormat("en-ZA", {
+    timeZone: SAST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  })
+    .formatToParts(new Date(ms))
+    .reduce((out, part) => ({ ...out, [part.type]: part.value }), {});
+
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second} SAST`;
+}
+
+/** One row per job in the bin, sorted with the latest update on top. */
 export function buildDeletedRows(work, nowMs) {
   return (Array.isArray(work) ? work : [])
-    .map((trn) => ({
-      id: String(trn?.trnId || trn?.id || ""),
-      letter: ITO_TRN_LETTERS[readTrnType(trn)] || NAV,
-      meterNo: String(trn?.astNo || NAV),
-      erfNo: String(trn?.erfNo || NAV),
-      address: String(trn?.address || NAV),
-      why: text(trn?.deleteReason ?? trn?.workflow?.deleteReason) || NAV,
-      by: text(trn?.deletedByUser ?? trn?.workflow?.deletedByUser) || NAV,
-      binnedFor: describeAge(
-        Date.parse(String(trn?.deletedAt ?? trn?.workflow?.deletedAt ?? "")) || null,
-        nowMs,
-      ),
-    }))
-    .sort((a, b) => String(a.meterNo).localeCompare(String(b.meterNo)));
+    .map((trn) => {
+      const deletedAtMs = toMs(trn?.deletedAt ?? trn?.workflow?.deletedAt);
+      const updatedAtRaw =
+        trn?.metadata?.updatedAt ??
+        trn?.updatedAt ??
+        trn?.deletedAt ??
+        trn?.workflow?.deletedAt;
+      const updatedAtMs = toMs(updatedAtRaw);
+
+      return {
+        id: String(trn?.trnId || trn?.id || ""),
+        letter: ITO_TRN_LETTERS[readTrnType(trn)] || NAV,
+        meterNo: String(trn?.astNo || NAV),
+        erfNo: String(trn?.erfNo || NAV),
+        address: String(trn?.address || NAV),
+        why: text(trn?.deleteReason ?? trn?.workflow?.deleteReason) || NAV,
+        by: text(trn?.deletedByUser ?? trn?.workflow?.deletedByUser) || NAV,
+        updatedAt: formatSaDateTime(updatedAtRaw),
+        updatedAtMs,
+        lastUpdatedMs: updatedAtMs,
+        deletedAtMs,
+        binnedFor: describeAge(deletedAtMs, nowMs),
+      };
+    })
+    .sort((a, b) => {
+      if (a.updatedAtMs !== b.updatedAtMs) {
+        if (a.updatedAtMs === null) return 1;
+        if (b.updatedAtMs === null) return -1;
+        return b.updatedAtMs - a.updatedAtMs;
+      }
+      return String(a.meterNo).localeCompare(String(b.meterNo));
+    });
 }
 
 /**

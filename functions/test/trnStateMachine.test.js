@@ -85,12 +85,22 @@ test("a worker cannot hand back what he has accepted", () => {
   assert.equal(canMove("ACCEPTED", "cancel").ok, true);
 });
 
-test("final delete is declared but not built, and says which", () => {
-  const refused = canMove("DELETED", "finalDelete");
+test("final delete moves DELETED to REMOVED and is restricted to SPV and MNG", () => {
+  const result = canMove("DELETED", "finalDelete");
 
-  assert.equal(refused.ok, false);
-  assert.equal(refused.code, "MOVE_NOT_BUILT");
-  assert.match(refused.message, /not built yet/);
+  assert.equal(result.ok, true);
+  assert.equal(result.to, "REMOVED");
+
+  for (const role of ["SPV", "MNG"]) {
+    assert.equal(canMoveAs("DELETED", "finalDelete", role).ok, true, role);
+  }
+
+  for (const role of ["FWR", "SPU", "ADM", "", null]) {
+    const refused = canMoveAs("DELETED", "finalDelete", role);
+
+    assert.equal(refused.ok, false, String(role));
+    assert.equal(refused.code, "NOT_YOURS_TO_DO");
+  }
 });
 
 test("a state nobody knows is refused by name", () => {

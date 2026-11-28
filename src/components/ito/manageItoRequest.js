@@ -82,6 +82,13 @@ export const ITO_MANAGE_ACTIONS = Object.freeze({
     reasonKey: "cancelReason",
     reasonLabel: "Why is the office taking this work back?",
   },
+  FINAL_DELETE: {
+    action: "FINAL_DELETE",
+    verb: "Final Delete",
+    needsReason: false,
+    reasonKey: null,
+    reasonLabel: null,
+  },
 });
 
 /**
@@ -149,16 +156,21 @@ export function buildManageRequest({ action, trnId, trnIds, reason } = {}) {
 
   if (problem) return { ok: false, message: problem };
 
+  const request = {
+    action: key,
+    // Both, because the server reads the list first and the single id is
+    // what every existing caller sends.
+    trnIds: ids,
+    trnId: ids[0],
+  };
+
+  if (move.reasonKey) {
+    request[move.reasonKey] = saidReason(reason) || "NAv";
+  }
+
   return {
     ok: true,
     count: ids.length,
-    request: {
-      action: key,
-      // Both, because the server reads the list first and the single id is
-      // what every existing caller sends.
-      trnIds: ids,
-      trnId: ids[0],
-      [move.reasonKey]: saidReason(reason) || "NAv",
-    },
+    request,
   };
 }

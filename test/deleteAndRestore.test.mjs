@@ -149,21 +149,40 @@ test("a waiting row says why it is waiting, or NAv", () => {
   assert.equal(refused.rejectedReason, "Dog on the property");
 });
 
-test("a binned row says why, by whom, and for how long", () => {
+test("a binned row says why, by whom, when updated in SAST, how long deleted, and sorts latest update first", () => {
   const rows = buildDeletedRows(
     [
       job("DELETED", {
+        trnId: "OLD_ROW",
+        astNo: "011111",
+        deleteReason: "Older delete",
+        deletedByUser: "Simo",
+        deletedAt: "2026-10-10T12:00:00.000Z",
+        metadata: { updatedAt: "2026-10-10T12:00:00.000Z" },
+      }),
+      job("DELETED", {
+        trnId: "NEW_ROW",
+        astNo: "099999",
         deleteReason: "Wrong meter",
         deletedByUser: "Thandi",
         deletedAt: "2026-10-11T12:00:00.000Z",
+        metadata: { updatedAt: "2026-10-11T16:35:05.000Z" },
+      }),
+      job("DELETED", {
+        trnId: "NO_TIME",
+        astNo: "000001",
       }),
     ],
     Date.parse("2026-10-12T12:00:00.000Z"),
   );
 
+  assert.deepEqual(rows.map((r) => r.id), ["NEW_ROW", "OLD_ROW", "NO_TIME"]);
   assert.equal(rows[0].why, "Wrong meter");
   assert.equal(rows[0].by, "Thandi");
+  assert.equal(rows[0].updatedAt, "2026-10-11 18:35:05 SAST");
+  assert.equal(rows[0].lastUpdatedMs, Date.parse("2026-10-11T16:35:05.000Z"));
   assert.match(rows[0].binnedFor, /1 d|24 h/);
+  assert.equal(rows[2].updatedAt, "NAv");
 });
 
 test("a binned row with nothing recorded says NAv, never a blank", () => {
@@ -968,4 +987,43 @@ test("ONE AT A TIME, OR SEVERAL - both, never one instead of the other", async (
   // And the bar only appears once something is ticked, so the single path is
   // never cluttered by the other.
   assert.match(source, /pickedHere\.length \? \(/);
+});
+
+test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (Individual) title", async () => {
+  const page = await read("../src/pages/operations/ItoDashboardPage.jsx");
+  const layout = await read("../src/layouts/ConsoleLayout.jsx");
+
+  // Page title in both ConsoleLayout and ItoDashboardPage
+  assert.match(layout, /pathname === "\/operations\/ito-dashboard"/);
+  assert.match(layout, /return "Adhoc Workorders \(Individual\)"/);
+  assert.match(page, />Adhoc Workorders \(Individual\)</);
+
+  // Deleted columns order and labels
+  const delStart = page.indexOf("const deletedColumns = useMemo");
+  const delBlock = page.slice(delStart, page.indexOf("const rows = useMemo", delStart));
+  assert.deepEqual(
+    [...delBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    [
+      "Meter No",
+      "Trn Type",
+      "ERF",
+      "Address",
+      "Why Deleted",
+      "Deleted By",
+      "Updated At",
+      "How Long Deleted",
+      "Restore",
+      "Final Delete",
+    ],
+  );
+  assert.match(delBlock, /ask\("FINAL_DELETE", row\)/);
+  assert.match(delBlock, /canManageItoWork\(role\)/);
+
+  const builtFinal = buildManageRequest({ action: "FINAL_DELETE", trnId: "TRN_DEL_1" });
+  assert.equal(builtFinal.ok, true);
+  assert.deepEqual(builtFinal.request, {
+    action: "FINAL_DELETE",
+    trnIds: ["TRN_DEL_1"],
+    trnId: "TRN_DEL_1",
+  });
 });

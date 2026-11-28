@@ -2,6 +2,7 @@ import { onCall } from "firebase-functions/v2/https";
 import { assertQaUnlocked } from "../qa/lock.js";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 
 import {
   ACTIVE_LCT_WORKFLOW_STATES,
@@ -21,7 +22,7 @@ import {
   isUserAllowedInLm,
 } from "../teams/helpers.js";
 
-const MANAGE_ACTIONS = ["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE"];
+const MANAGE_ACTIONS = ["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE", "FINAL_DELETE"];
 
 /**
  * What each action is, in the machine's own moves. `DR-R001` 5.
@@ -36,13 +37,11 @@ const ACTION_MOVES = {
   ALLOCATE: ["allocate"],
   CANCEL: ["cancel"],
   REASSIGN: ["cancel", "allocate"],
-  // `DR-R001` 5.5: a delete FLAGS, it does not remove - the owner, 11
-  // October 2026: *"lets flag it as DELETED .. lets not delete in firestore
-  // .. lets just flag it"*. And it is reversible, which is the machine's
-  // `create` arrow out of `Deleted`. `finalDelete` stays declared and
-  // unbuilt, so the machine refuses it in words.
+  // `DR-R001` 5.5: DELETE flags as DELETED; RESTORE moves back to CREATED;
+  // FINAL_DELETE permanently removes a DELETED transaction and its orphans.
   DELETE: ["delete"],
   RESTORE: ["create"],
+  FINAL_DELETE: ["finalDelete"],
 };
 
 /**
@@ -823,6 +822,7 @@ const SUCCESS_WORD = Object.freeze({
   CANCEL: "cancelled",
   DELETE: "deleted",
   RESTORE: "restored",
+  FINAL_DELETE: "permanently deleted",
 });
 
 const HISTORY_EVENT = Object.freeze({
@@ -1037,6 +1037,14 @@ export const onManageLifecycleInstructionCallable = onCall(async (request) => {
         astSnapsById.set(astId, astSnap);
       }
 
+      const historySnapsByTrnId = new Map();
+
+      if (action === "FINAL_DELETE") {
+        for (const row of rows) {
+          historySnapsByTrnId.set(row.trnId, await tx.get(row.ref.collection("history")));
+        }
+      }
+
       for (const row of rows) {
         if (row.data?.origin?.trnBgo) {
           responsePayload=buildFailureResult("INSTRUCTION_NOT_EXECUTABLE","Manage this instruction through its TRN BGO Ward batch.",{trnId:row.trnId});
@@ -1238,6 +1246,29 @@ export const onManageLifecycleInstructionCallable = onCall(async (request) => {
           );
         }
 
+        if (action === "FINAL_DELETE") {
+          const historySnap = historySnapsByTrnId.get(row.trnId);
+
+          for (const historyDoc of historySnap?.docs || []) {
+            tx.delete(historyDoc.ref);
+          }
+
+          tx.delete(row.ref);
+
+          const marker = astSnapsById.get(astId)?.data()?.trnActiveLifecycle;
+
+          if (String(marker?.trnId || "").trim() === row.trnId) {
+            tx.update(db.collection("asts").doc(astId), {
+              trnActiveLifecycle: FieldValue.delete(),
+              "metadata.updatedAt": now,
+              "metadata.updatedByUid": actorUid,
+              "metadata.updatedByUser": actorName,
+            });
+          }
+
+          continue;
+        }
+
         if (action === "DELETE") {
           tx.update(
             row.ref,
@@ -1385,6 +1416,23 @@ export const onManageLifecycleInstructionCallable = onCall(async (request) => {
         },
       );
     });
+
+    if (action === "FINAL_DELETE" && responsePayload?.success) {
+      const bucket = getStorage().bucket();
+
+      await Promise.all(
+        trnIds.map((trnId) =>
+          bucket
+            .deleteFiles({ prefix: `lifecycleInstructions/${trnId}/` })
+            .catch((storageError) => {
+              logger.warn("onManageLifecycleInstructionCallable -- Storage cleanup warning", {
+                trnId,
+                message: storageError?.message || String(storageError),
+              });
+            }),
+        ),
+      );
+    }
 
     return (
       responsePayload ||

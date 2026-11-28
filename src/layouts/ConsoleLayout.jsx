@@ -477,6 +477,8 @@ function getActiveNavItem(items = [], pathname) {
   // lights it. Without this they fall through to Operations Overview, which
   // is a different page, and the menu would point at the wrong room.
   const isUnderOneDashboard =
+    pathname === "/operations/dashboard" ||
+    pathname === "/operations/ito-dashboard" ||
     pathname === "/operations/tb-dashboard" ||
     /^\/operations\/targeted-batches\/[^/]+\/dashboard$/.test(pathname) ||
     pathname.includes("/bgo-dashboard");
@@ -503,6 +505,10 @@ function getActiveNavItem(items = [], pathname) {
 function getPageTitle(activeNavItem, pathname) {
   if (/^\/operations\/bgo\/[^/]+\/map$/.test(pathname)) {
     return "MD BGO Batch Map";
+  }
+
+  if (pathname === "/operations/ito-dashboard") {
+    return "Adhoc Workorders (Individual)";
   }
 
   if (pathname === "/operations/targeted-batches") {
