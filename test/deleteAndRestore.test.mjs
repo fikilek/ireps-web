@@ -759,6 +759,7 @@ test("worker details table uses shared Meter No / Trn Type columns, Status dropd
   assert.match(columns, /row\.unplaceable \|\| row\.isCompleted \? null/);
   assert.match(columns, /row\.isCompleted \? null/);
   assert.match(source, /!row\.unplaceable && !row\.isCompleted/);
+  assert.match(source, /stickyColumnKeys=\{\["pick", "meterNo"\]\}/);
 });
 
 test("the three-day clock says what it is doing, in words", async () => {
