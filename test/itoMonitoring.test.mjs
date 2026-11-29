@@ -799,4 +799,5 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   );
   assert.doesNotMatch(mapModal, /Worker live GPS/);
   assert.doesNotMatch(mapModal, /readWorkerLivePoint/);
+  assert.match(page, /rightContent=\{\s*worker \? null :/);
 });

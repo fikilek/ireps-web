@@ -816,20 +816,22 @@ export default function ItoDashboardPage() {
 
       <WardScopeHeader
         rightContent={
-          <div style={styles.views}>
-            {VIEWS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => item.ready && setView(item.key)}
-                disabled={!item.ready}
-                title={item.ready ? undefined : "Next"}
-                style={view === item.key ? { ...styles.view, ...styles.viewOn } : styles.view}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          worker ? null : (
+            <div style={styles.views}>
+              {VIEWS.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => item.ready && setView(item.key)}
+                  disabled={!item.ready}
+                  title={item.ready ? undefined : "Next"}
+                  style={view === item.key ? { ...styles.view, ...styles.viewOn } : styles.view}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )
         }
       />
 
