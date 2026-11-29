@@ -115,7 +115,7 @@ function buildSharedMeterColumns({ setMeterTrnId, setMapView }) {
         </DataActionButton>
       ),
     },
-    { key: "letter", label: "Trn Type", filter: "text", sortable: true, value: (row) => row.letter },
+    { key: "letter", label: "Trn Type", filter: "select", sortable: true, value: (row) => row.letter },
     {
       key: "erfNo",
       label: "ERF",
@@ -411,7 +411,7 @@ export default function ItoDashboardPage() {
       {
         key: "workerName",
         label: "Field worker",
-        filter: "text",
+        filter: "select",
         sortable: true,
         minWidth: 160,
         value: (row) => row.workerName,
