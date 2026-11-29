@@ -1011,10 +1011,11 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   const page = await read("../src/pages/operations/ItoDashboardPage.jsx");
   const layout = await read("../src/layouts/ConsoleLayout.jsx");
 
-  // Page title in both ConsoleLayout and ItoDashboardPage
+  // Page title in ConsoleLayout, eyebrow, and Individual Transaction Origination (ITO) h2 heading
   assert.match(layout, /pathname === "\/operations\/ito"/);
   assert.match(layout, /return "Adhoc Workorders \(Individual\)"/);
-  assert.match(page, />Adhoc Workorders \(Individual\)</);
+  assert.match(page, />Operations \/ Adhoc Workorders \(Individual\)</);
+  assert.match(page, />Individual Transaction Origination \(ITO\)</);
 
   // Deleted columns order and labels (first 4 harmonised via buildSharedMeterColumns with Waiting)
   const sharedBlock = page.slice(
