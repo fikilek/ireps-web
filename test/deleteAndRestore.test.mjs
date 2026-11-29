@@ -751,9 +751,10 @@ test("worker details table uses shared Meter No / Trn Type columns, Status dropd
   assert.match(columns, /label: "Status",\s*filter: "select"/);
   assert.match(columns, /label: "Days Since Issue"/);
   assert.match(columns, /label: "Time To Unallocate"/);
-  assert.match(columns, /label: "Updated At"/);
+  assert.match(columns, /buildUpdatedAtColumn\(\)/);
+  assert.match(source, /key: "updatedAt",\s*label: "Updated At",\s*filter: "date"/);
   assert.ok(
-    columns.indexOf('label: "Updated At"') < columns.indexOf('label: "Unallocate"'),
+    columns.indexOf("buildUpdatedAtColumn()") < columns.indexOf('label: "Unallocate"'),
     "Updated At sits before Unallocate",
   );
   assert.match(columns, /row\.unplaceable \|\| row\.isCompleted \? null/);
@@ -1022,7 +1023,7 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   // Deleted columns order and labels (first 4 harmonised via buildSharedMeterColumns with Waiting)
   const sharedBlock = page.slice(
     page.indexOf("function buildSharedMeterColumns"),
-    page.indexOf("export default function ItoDashboardPage"),
+    page.indexOf("function buildUpdatedAtColumn"),
   );
   const sharedLabels = [...sharedBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(sharedLabels, ["Meter No", "Trn Type", "ERF", "Address"]);
@@ -1034,8 +1035,12 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   const delStart = page.indexOf("const deletedColumns = useMemo");
   const delBlock = page.slice(delStart, page.indexOf("const rows = useMemo", delStart));
   assert.match(delBlock, /buildSharedMeterColumns\(/);
+  assert.match(delBlock, /buildUpdatedAtColumn\(\)/);
+  const delLabels = [...delBlock.matchAll(/label: "([^"]+)"|build(UpdatedAt)Column\(\)/g)].map(
+    (m) => m[1] || "Updated At",
+  );
   assert.deepEqual(
-    [...sharedLabels, ...[...delBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1])],
+    [...sharedLabels, ...delLabels],
     [
       "Meter No",
       "Trn Type",

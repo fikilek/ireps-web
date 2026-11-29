@@ -159,6 +159,21 @@ function buildSharedMeterColumns({ setMeterTrnId, setMapView }) {
   ];
 }
 
+function buildUpdatedAtColumn() {
+  return {
+    key: "updatedAt",
+    label: "Updated At",
+    filter: "date",
+    sortable: true,
+    minWidth: 185,
+    cellStyle: styles.numericCell,
+    value: (row) => row.updatedAtMs,
+    exportValue: (row) => row.updatedAt,
+    render: (row) => row.updatedAt,
+    sortValue: (row) => row.updatedAtMs ?? -1,
+  };
+}
+
 export default function ItoDashboardPage() {
   const { activeWorkbase, role } = useAuth();
   const lmPcode = getActiveLmPcode(activeWorkbase);
@@ -437,20 +452,10 @@ export default function ItoDashboardPage() {
             row.workerName
           ),
       },
-      { key: "reason", label: "Why it was sent", filter: "text", sortable: true, value: (row) => row.reason },
       { key: "state", label: "Status", filter: "select", sortable: true, value: (row) => row.state },
       { key: "heldFor", label: "Days Since Issue", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.heldFor },
       { key: "expires", label: "Time To Unallocate", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.expires },
-      {
-        key: "updatedAt",
-        label: "Updated At",
-        filter: "text",
-        sortable: true,
-        minWidth: 185,
-        cellStyle: styles.numericCell,
-        value: (row) => row.updatedAt,
-        sortValue: (row) => row.updatedAtMs ?? -1,
-      },
+      buildUpdatedAtColumn(),
     ],
     [],
   );
@@ -552,9 +557,6 @@ export default function ItoDashboardPage() {
           ]
         : []),
       ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
-      // Why the office sent it. Without this the supervisor is deciding
-      // whether to take work off a man without knowing what the work was for.
-      { key: "reason", label: "Why it was sent", filter: "text", sortable: true, value: (row) => row.reason },
       { key: "state", label: "Status", filter: "select", sortable: true, value: (row) => row.state },
       { key: "heldFor", label: "Days Since Issue", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.heldFor },
       {
@@ -568,16 +570,7 @@ export default function ItoDashboardPage() {
         cellStyle: styles.numericCell,
         value: (row) => row.expires,
       },
-      {
-        key: "updatedAt",
-        label: "Updated At",
-        filter: "text",
-        sortable: true,
-        minWidth: 185,
-        cellStyle: styles.numericCell,
-        value: (row) => row.updatedAt,
-        sortValue: (row) => row.updatedAtMs ?? -1,
-      },
+      buildUpdatedAtColumn(),
       ...(canManageItoWork(role)
         ? [
             {
@@ -619,16 +612,7 @@ export default function ItoDashboardPage() {
       ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
       { key: "why", label: "Why Deleted", filter: "text", sortable: true, value: (row) => row.why },
       { key: "by", label: "Deleted By", filter: "text", sortable: true, value: (row) => row.by },
-      {
-        key: "updatedAt",
-        label: "Updated At",
-        filter: "text",
-        sortable: true,
-        minWidth: 185,
-        cellStyle: styles.numericCell,
-        value: (row) => row.updatedAt,
-        sortValue: (row) => row.updatedAtMs ?? -1,
-      },
+      buildUpdatedAtColumn(),
       {
         key: "binnedFor",
         label: "How Long Deleted",

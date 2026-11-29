@@ -789,4 +789,7 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.match(page, /const allColumns = useMemo/);
   assert.match(page, /label: "Trn Type",\s*filter: "select"/);
   assert.match(page, /key: "workerName",\s*label: "Field worker",\s*filter: "select"/);
+  assert.doesNotMatch(page, /label: "Why it was sent"/);
+  assert.match(page, /key: "updatedAt",\s*label: "Updated At",\s*filter: "date"/);
+  assert.match(page, /buildUpdatedAtColumn\(\)/);
 });
