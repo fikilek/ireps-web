@@ -851,7 +851,7 @@ export default function ItoDashboardPage() {
       <div style={styles.head}>
         <div>
           <p style={styles.eyebrow}>Operations / Adhoc Workorders (Individual)</p>
-          <h2 style={styles.title}>Adhoc Workorders (Individual)</h2>
+          <h2 style={styles.title}>Individual Transaction Origination (ITO)</h2>
         </div>
       </div>
 

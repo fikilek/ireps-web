@@ -884,4 +884,9 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.match(page, /formatWorkerLastHeard\(worker\.lastHeard\)/);
   assert.match(page, /const workerFigures = \[/);
   assert.match(page, /renderKpiButtons\(workerFigures,\s*styles\.workerCount\)/);
+
+  // Page eyebrow & console bar keep Adhoc Workorders (Individual); h2 title reads Individual Transaction Origination (ITO)
+  assert.match(page, /<p style=\{styles\.eyebrow\}>Operations \/ Adhoc Workorders \(Individual\)<\/p>/);
+  assert.match(page, /<h2 style=\{styles\.title\}>Individual Transaction Origination \(ITO\)<\/h2>/);
+  assert.match(layout, /pathname === "\/operations\/ito"[\s\S]*return "Adhoc Workorders \(Individual\)"/);
 });
