@@ -235,21 +235,25 @@ const navSections = [
             label: "Adhoc Workorders (Individual)",
             path: "/operations/ito",
             allowedRoles: MANAGEMENT_ROLES,
+            labelLines: ["Adhoc Workorders", "(Individual)"],
           },
           {
             label: "Adhoc Workorders (Bulk)",
             path: "/operations/trn-bgo",
             allowedRoles: MANAGEMENT_ROLES,
+            labelLines: ["Adhoc Workorders", "(Bulk)"],
           },
           {
             label: "Targeted Audit Register",
             path: "/operations/targeted-batches",
             allowedRoles: MANAGEMENT_ROLES,
+            labelLines: ["Targeted Audit", "Register"],
           },
           {
             label: "Sweep Audit Register",
             path: "/operations/bgo",
             allowedRoles: MANAGEMENT_ROLES,
+            labelLines: ["Sweep Audit", "Register"],
           },
           {
             label: "Operational Teams",
@@ -725,7 +729,20 @@ export default function ConsoleLayout() {
                               }
                               style={sidebarStyles.childLink}
                             >
-                              {item.label}
+                              {item.labelLines ? (
+                                <span className="sidebar-nav-label-stack">
+                                  {item.labelLines.map((line) => (
+                                    <span
+                                      key={line}
+                                      className="sidebar-nav-label-line"
+                                    >
+                                      {line}
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : (
+                                item.label
+                              )}
                             </NavLink>
                           ))}
                         </div>

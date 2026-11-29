@@ -1032,6 +1032,18 @@ p {
   font-size: 13px;
 }
 
+.sidebar-nav-label-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.sidebar-nav-label-line {
+  display: block;
+  white-space: nowrap;
+}
+
 @media (max-width: 1000px) {
   .sidebar nav {
     display: flex;

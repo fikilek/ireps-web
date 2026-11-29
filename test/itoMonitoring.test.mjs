@@ -816,4 +816,15 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.match(routes, /path="\/operations\/ito"[\s\S]*<ItoDashboardPage \/>/);
   assert.doesNotMatch(routes, /<OperationsDashboardPage \/>/);
   assert.doesNotMatch(page, /Operations \/ Dashboard/);
+
+  // Fixed two-line Operations submenu labels & CSS enforcement
+  assert.match(layout, /labelLines:\s*\["Adhoc Workorders",\s*"\(Individual\)"\]/);
+  assert.match(layout, /labelLines:\s*\["Adhoc Workorders",\s*"\(Bulk\)"\]/);
+  assert.match(layout, /labelLines:\s*\["Targeted Audit",\s*"Register"\]/);
+  assert.match(layout, /labelLines:\s*\["Sweep Audit",\s*"Register"\]/);
+  assert.match(layout, /className="sidebar-nav-label-stack"/);
+  assert.match(layout, /className="sidebar-nav-label-line"/);
+  const appCss = await readFile(new URL("../src/App.css", import.meta.url), "utf8");
+  assert.match(appCss, /\.sidebar-nav-label-stack\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s);
+  assert.match(appCss, /\.sidebar-nav-label-line\s*\{[^}]*display:\s*block;[^}]*white-space:\s*nowrap;/s);
 });
