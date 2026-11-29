@@ -27,6 +27,7 @@ import {
   ITO_TRN_TYPES,
   NAV,
   countRefusals,
+  isBgoTrn,
   readOriginChannel,
   readTrnType,
   readWorkflowState,
@@ -192,6 +193,7 @@ export function selectItoWork(
 
   return (Array.isArray(trns) ? trns : []).filter((trn) => {
     if (readOriginChannel(trn) !== "OFFICE") return false;
+    if (isBgoTrn(trn)) return false;
 
     // EVERY READER EXCLUDES DELETED (`DR-R001` 5.5), and the one screen that
     // must see the bin asks for it BY NAME here rather than re-filtering the

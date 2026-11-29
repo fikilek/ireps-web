@@ -13,6 +13,7 @@ import {
   getActorNameFromRequest,
   normalizeUpper,
   sanitizeAssignment,
+  validateIndividualLaneTargets,
   validateLifecycleInstructionAssignment,
   validateLifecycleInstructionEligibility,
 } from "./helpers.js";
@@ -297,7 +298,7 @@ function getNewTargetsFromRequest(data = {}) {
  * which allocate to a company or a team rather than to a man, and their own
  * rules govern them.
  */
-async function checkTargetsMayWork({ db, targets, lmPcodes }) {
+export async function checkTargetsMayWork({ db, targets, lmPcodes }) {
   const userTargets = targets.filter((target) => target.type === "USER");
 
   if (!userTargets.length) return { ok: true };
@@ -942,6 +943,14 @@ export const onManageLifecycleInstructionCallable = onCall(async (request) => {
       }
 
       newTargets = targetsCheck.targets;
+
+      // DR-R001 4: individual ITO work goes to strictly one field worker (`USER`),
+      // never multiple targets, a TEAM, or an SP.
+      const laneCheck = validateIndividualLaneTargets({ targets: newTargets });
+
+      if (!laneCheck.ok) {
+        return buildFailureResult(laneCheck.code, laneCheck.message);
+      }
 
       // Who the person is, checked on the server. The screen's list is not a
       // guard; see `checkTargetsMayWork`.

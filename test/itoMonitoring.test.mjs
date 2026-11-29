@@ -701,3 +701,39 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
   assert.match(page, /extraFiltersActive=\{Boolean\(kpiFilter\)\}/);
   assert.match(page, /onClearFilters=\{\(\) => setKpiFilter\(null\)\}/);
 });
+
+test("ITO selectors exclude TRN BGO bulk geofence child TRNs even with originChannel=OFFICE", async () => {
+  const { summariseIto } = await import(
+    "../src/pages/operations/dashboard/operationsSummary.js"
+  );
+
+  const individualTrn = job({ id: "ito-1", workflowState: "ISSUED" });
+  const bgoByOrigin = job({
+    id: "bgo-1",
+    workflowState: "ACCEPTED",
+    origin: { channel: "OFFICE", source: "BGO" },
+    assignment: { targets: [{ type: "SP", id: "sp-1", name: "RSTE" }] },
+  });
+  const bgoByKind = job({
+    id: "bgo-2",
+    workflowState: "COMPLETED",
+    bgoKind: "BGO_TRN",
+    bgoBatchId: "BGO_123",
+    assignment: { targets: [{ type: "TEAM", id: "tm-1", name: "Team 1" }] },
+  });
+  const bgoByBucket = job({
+    id: "bgo-3",
+    workflowState: "QA FAIL",
+    bucket: { type: "BULK_GEOFENCE" },
+    assignment: { targets: [{ type: "TEAM", id: "tm-1", name: "Team 1" }] },
+  });
+
+  const all = [individualTrn, bgoByOrigin, bgoByKind, bgoByBucket];
+  assert.deepEqual(selectItoWork(all).map((t) => t.id), ["ito-1"]);
+
+  const summary = summariseIto(all);
+  assert.equal(summary.total, 1);
+  assert.equal(summary.issued, 1);
+  assert.equal(summary.accepted, 0);
+  assert.equal(summary.completed, 0);
+});

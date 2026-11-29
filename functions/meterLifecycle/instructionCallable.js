@@ -11,9 +11,13 @@ import {
   getActorNameFromRequest,
   normalizeUpper,
   validateCreateLifecycleInstructionInput,
+  validateIndividualLaneTargets,
   validateLifecycleInstructionAssignment,
   validateLifecycleInstructionEligibility,
 } from "./helpers.js";
+import { checkTargetsMayWork } from "./manageInstructionCallable.js";
+
+export { validateIndividualLaneTargets };
 
 // DR-R001 3.1: nothing is issued for a meter iREPS cannot account for.
 import { checkMeterRegistration } from "./registrationGuard.js";
@@ -133,29 +137,7 @@ async function resolveCreateInstructionAuthority({ db, request }) {
 // DR-R001 section 4: office work in the individual lane goes to exactly one
 // field worker. A team or a service provider is the bulk lane, which creates
 // its work elsewhere.
-export function validateIndividualLaneTargets(assignment = {}) {
-  const targets = Array.isArray(assignment?.targets) ? assignment.targets : [];
-
-  if (targets.length !== 1) {
-    return {
-      ok: false,
-      code: "INDIVIDUAL_LANE_ONE_TARGET",
-      message:
-        "An individual disconnection or reconnection is issued to exactly one field worker",
-    };
-  }
-
-  if (normalizeUpper(targets[0]?.type) !== "USER") {
-    return {
-      ok: false,
-      code: "INDIVIDUAL_LANE_USER_ONLY",
-      message:
-        "An individual instruction goes to a field worker, not to a team or a service provider",
-    };
-  }
-
-  return { ok: true };
-}
+// Re-exported above from ./helpers.js so existing callers keep the same import.
 
 function buildUpdateMetadataPatch({ now, actorUid, actorName }) {
   return {
@@ -372,6 +354,26 @@ export const onCreateMeterLifecycleInstructionCallable = onCall(
             astId,
           },
         );
+      }
+
+      if (allocating) {
+        const lmPcode = String(
+          data?.accessData?.parents?.lmPcode || data?.parents?.lmPcode || "",
+        ).trim();
+
+        const mayWork = await checkTargetsMayWork({
+          db,
+          targets: data?.assignment?.targets || [],
+          lmPcodes: lmPcode ? [lmPcode] : [],
+        });
+
+        if (!mayWork.ok) {
+          return buildFailureResult(mayWork.code, mayWork.message, {
+            trnId,
+            trnType,
+            astId,
+          });
+        }
       }
 
       const instructionMediaRequired =

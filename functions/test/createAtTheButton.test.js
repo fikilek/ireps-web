@@ -172,7 +172,7 @@ test("ALLOCATE is an action the office can take", async () => {
 
   assert.match(
     source,
-    /MANAGE_ACTIONS = \["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE"\]/,
+    /MANAGE_ACTIONS = \["ALLOCATE", "REASSIGN", "CANCEL", "DELETE", "RESTORE", "FINAL_DELETE"\]/,
   );
   assert.match(source, /ALLOCATE: \["allocate"\]/);
   assert.match(source, /CANCEL: \["cancel"\]/);

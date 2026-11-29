@@ -3232,6 +3232,35 @@ export function validateLifecycleInstructionAssignment(
   });
 }
 
+/**
+ * DR-R001 section 4: An individual ITO instruction goes to exactly one
+ * field worker (`type === "USER"`), never to a team, service provider, or
+ * multiple targets. Enforced equally at create, allocate, and reassign.
+ */
+export function validateIndividualLaneTargets(assignment = {}) {
+  const targets = Array.isArray(assignment?.targets) ? assignment.targets : [];
+
+  if (targets.length !== 1) {
+    return {
+      ok: false,
+      code: "INDIVIDUAL_LANE_ONE_TARGET",
+      message:
+        "An individual disconnection or reconnection is issued to exactly one field worker",
+    };
+  }
+
+  if (normalizeUpper(targets[0]?.type) !== "USER") {
+    return {
+      ok: false,
+      code: "INDIVIDUAL_LANE_USER_ONLY",
+      message:
+        "An individual instruction goes to a field worker, not to a team or a service provider",
+    };
+  }
+
+  return { ok: true };
+}
+
 export function validateLifecycleInstructionEligibility({ trnType, astDoc }) {
   const currentState = getAstCurrentState(astDoc);
 

@@ -259,3 +259,16 @@ test("each target's record is read once, not twice", () => {
   assert.equal(reads.length, 1, "one users read, reused through userDocs");
   assert.ok(guard.includes("userDocs.get(target.id)"));
 });
+
+test("DR-R001 4: individual ITO lane requires 1 USER target and checks FWR eligibility on create and allocate/reassign", () => {
+  const manageSrc = read("meterLifecycle/manageInstructionCallable.js");
+  const createSrc = read("meterLifecycle/instructionCallable.js");
+
+  const validateNewAt = manageSrc.indexOf("validateNewTargets(getNewTargetsFromRequest(data))");
+  const individualCheckAt = manageSrc.indexOf("validateIndividualLaneTargets({ targets: newTargets })");
+  const mayWorkAt = manageSrc.indexOf("const mayWork = await checkTargetsMayWork(");
+
+  assert.ok(validateNewAt > 0 && individualCheckAt > validateNewAt && mayWorkAt > individualCheckAt);
+  assert.ok(createSrc.includes("validateIndividualLaneTargets(data?.assignment || {})"));
+  assert.ok(createSrc.includes("await checkTargetsMayWork("));
+});

@@ -101,6 +101,21 @@ export function readTrnType(row) {
   return upper(row?.trnType ?? row?.accessData?.trnType);
 }
 
+/** Bulk geofence batch child TRNs share origin.channel = "OFFICE", so ITO excludes them. */
+export function isBgoTrn(row) {
+  const source = upper(row?.origin?.source);
+  const bucketType = upper(row?.bucket?.type);
+  const bgoKind = upper(row?.bgo?.kind ?? row?.bgoKind);
+  const batchId = upper(row?.bgoBatchId ?? row?.bgo?.bgoBatchId ?? row?.bgo?.batchId);
+
+  if (source === "BGO" || source === "TRN_BGO" || source === "MD_BGO") return true;
+  if (bucketType === "BULK_GEOFENCE") return true;
+  if (bgoKind === "BGO_TRN" || bgoKind === "TRN_BGO" || bgoKind === "MD_BGO") return true;
+  if (batchId && batchId !== "NAV") return true;
+
+  return false;
+}
+
 /** Only the office channel is watchable. `DR-R001` 9. */
 function isOfficeIssued(row) {
   return readOriginChannel(row) === "OFFICE";
@@ -109,6 +124,7 @@ function isOfficeIssued(row) {
 function isItoWork(row) {
   if (!ITO_TRN_TYPES.includes(readTrnType(row))) return false;
   if (!isOfficeIssued(row)) return false;
+  if (isBgoTrn(row)) return false;
 
   // Every reader excludes DELETED (`DR-R001` 5.5). A soft delete is only
   // safe if each reader knows to skip it; otherwise deleted work quietly
