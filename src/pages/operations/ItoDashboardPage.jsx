@@ -57,13 +57,14 @@ import {
   buildDeletedRows,
   buildWaitingRows,
   buildWorkerJobRows,
-  countWorkerCompleted,
   buildWorkerRows,
   describeTicks,
   filterItoWorkByKpi,
   filterWorkerRowsByKpi,
+  formatWorkerLastHeard,
   monitoringAside,
   selectItoWork,
+  summariseWorkerJobs,
   summariseWorkers,
 } from "./ito-dashboard/itoMonitoring";
 import SubmitWindow from "../../components/submit/SubmitWindow";
@@ -330,14 +331,19 @@ export default function ItoDashboardPage() {
   // the ward that was chosen above it. Nothing in iREPS loads before a ward.
   const [worker, setWorker] = useState(null);
 
+  const allWorkerJobs = useMemo(
+    () => buildWorkerJobRows(work, worker?.uid, nowMs),
+    [work, worker, nowMs],
+  );
+
   const workerJobs = useMemo(
     () => buildWorkerJobRows(kpiFilteredWork, worker?.uid, nowMs),
     [kpiFilteredWork, worker, nowMs],
   );
 
-  const workerCompleted = useMemo(
-    () => countWorkerCompleted(kpiFilteredWork, worker?.uid),
-    [kpiFilteredWork, worker],
+  const workerCounts = useMemo(
+    () => summariseWorkerJobs(allWorkerJobs),
+    [allWorkerJobs],
   );
 
   const workerMapJobs = useMemo(
@@ -724,9 +730,55 @@ export default function ItoDashboardPage() {
     { key: "qaPass", label: "QA PASS", value: totals.qaPass },
     { key: "qaFail", label: "QA FAIL", value: totals.qaFail },
   ];
+  const workerFigures = [
+    { key: "total", label: "Total", value: workerCounts.total, lead: true },
+    { key: "issued", label: "Issued", value: workerCounts.issued },
+    { key: "accepted", label: "Accepted", value: workerCounts.accepted },
+    { key: "completed", label: "Completed", value: workerCounts.completed },
+    { key: "qaFail", label: "QA FAIL", value: workerCounts.qaFail },
+    { key: "qaPass", label: "QA PASS", value: workerCounts.qaPass },
+  ];
   const activeKpiLabel = kpiFilter
     ? figures.find((figure) => figure.key === kpiFilter)?.label || kpiFilter
     : "";
+
+  const renderKpiButtons = (items, tileStyle = null) =>
+    items.map((figure) => {
+      const isSelected = figure.key === "total" ? !kpiFilter : kpiFilter === figure.key;
+      const isFilterHighlight = Boolean(kpiFilter) && kpiFilter === figure.key;
+
+      return (
+        <button
+          key={figure.key}
+          type="button"
+          aria-pressed={isSelected}
+          onClick={() =>
+            setKpiFilter((current) =>
+              figure.key === "total" || current === figure.key ? null : figure.key,
+            )
+          }
+          title={
+            figure.key === "total"
+              ? "Show all transactions"
+              : isSelected
+                ? `Clear ${figure.label} filter`
+                : `Filter transactions to ${figure.label}`
+          }
+          style={{
+            ...styles.figure,
+            ...(tileStyle || null),
+            ...(figure.lead && !kpiFilter ? styles.figureLead : null),
+            ...(figure.quiet ? styles.figureQuiet : null),
+            ...(isFilterHighlight ? styles.figureActive : null),
+          }}
+        >
+          <p style={figure.lead ? { ...styles.figureValue, ...styles.figureValueLead } : styles.figureValue}>
+            {figure.value}
+          </p>
+          <p style={styles.figureLabel}>{figure.label}</p>
+        </button>
+      );
+    });
 
   const columns = useMemo(() => [
     {
@@ -925,41 +977,7 @@ export default function ItoDashboardPage() {
       ) : view === "worker" ? (
         <>
           <div style={styles.figures} role="group" aria-label="KPI filters">
-            {figures.map((figure) => {
-              const isSelected = figure.key === "total" ? !kpiFilter : kpiFilter === figure.key;
-              const isFilterHighlight = Boolean(kpiFilter) && kpiFilter === figure.key;
-
-              return (
-                <button
-                  key={figure.key}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    setKpiFilter((current) =>
-                      figure.key === "total" || current === figure.key ? null : figure.key,
-                    )
-                  }
-                  title={
-                    figure.key === "total"
-                      ? "Show all transactions"
-                      : isSelected
-                        ? `Clear ${figure.label} filter`
-                        : `Filter transactions to ${figure.label}`
-                  }
-                  style={{
-                    ...styles.figure,
-                    ...(figure.lead && !kpiFilter ? styles.figureLead : null),
-                    ...(figure.quiet ? styles.figureQuiet : null),
-                    ...(isFilterHighlight ? styles.figureActive : null),
-                  }}
-                >
-                  <p style={figure.lead ? { ...styles.figureValue, ...styles.figureValueLead } : styles.figureValue}>
-                    {figure.value}
-                  </p>
-                  <p style={styles.figureLabel}>{figure.label}</p>
-                </button>
-              );
-            })}
+            {renderKpiButtons(figures)}
           </div>
 
           <IrepsTable
@@ -1013,31 +1031,17 @@ export default function ItoDashboardPage() {
               <h2 style={styles.workerPageName}>{worker.name}</h2>
               <p style={styles.workerSubline}>
                 {worker.role || NAV}
-                {worker.provider ? ` · ${worker.provider}` : ""} · last heard from{" "}
-                <strong>{worker.lastHeard}</strong>
+                {worker.provider ? ` · ${worker.provider}` : ""} ·{" "}
+                <strong>{formatWorkerLastHeard(worker.lastHeard)}</strong>
               </p>
             </div>
 
-            <div style={styles.workerCounts}>
-              <div style={styles.workerCount}>
-                {/* HOLDS means still his to do. The table lists his finished
-                    work too since 13 October, so counting its rows would make
-                    this tile say he is carrying work he has already done. */}
-                <p style={styles.workerCountValue}>
-                  {workerJobs.filter((job) => !job.isCompleted).length}
-                </p>
-                <p style={styles.workerCountLabel}>he holds</p>
-              </div>
-              <div style={styles.workerCount}>
-                <p style={styles.workerCountValue}>
-                  {workerJobs.filter((job) => job.isIssued).length}
-                </p>
-                <p style={styles.workerCountLabel}>not answered</p>
-              </div>
-              <div style={{ ...styles.workerCount, ...styles.workerCountQuiet }}>
-                <p style={styles.workerCountValue}>{workerCompleted}</p>
-                <p style={styles.workerCountLabel}>finished</p>
-              </div>
+            <div
+              style={styles.workerCounts}
+              role="group"
+              aria-label={`${worker.name} KPI filters`}
+            >
+              {renderKpiButtons(workerFigures, styles.workerCount)}
             </div>
           </div>
 
@@ -1083,19 +1087,16 @@ export default function ItoDashboardPage() {
           />
 
           <p style={styles.footnote}>
-            <strong>Everything with his name on it in this ward</strong> — waiting
-            for his answer, taken, and finished. <strong>Status</strong> is the
-            transaction's own, the same word the figures above use and the same
-            word his phone shows. The counts above separate the two: what he{" "}
-            <strong>holds</strong> is still his to do, what he has{" "}
-            <strong>finished</strong> is history.{" "}
-            <strong>Time To Unallocate</strong> is the three-day clock. It runs only on work
-            he has not answered — the clock cannot see that a man is standing at a
-            meter — and a job issued before iREPS recorded that time reads{" "}
-            <strong>never</strong>, because an unknown age is not a long one.{" "}
-            <strong>Unallocate</strong> takes a job off him and puts it back in{" "}
-            <strong>Waiting</strong>, where it can be given to somebody else or
-            deleted.
+            <strong>Everything assigned to {worker.name} in this ward</strong> — Total
+            equals Issued + Accepted + Completed + QA FAIL + QA PASS.{" "}
+            <strong>Status</strong> is the transaction's own state, matching the{" "}
+            <strong>Per worker</strong> columns and the interactive KPI tiles above.{" "}
+            <strong>Time To Unallocate</strong> is the three-day clock. It runs only on{" "}
+            <strong>Issued</strong> work awaiting acceptance — the clock cannot see
+            whether a worker is at a meter — and a job issued before iREPS recorded that
+            time reads <strong>never</strong>, because an unknown age is not a long one.{" "}
+            <strong>Unallocate</strong> takes an active job off him and returns it to{" "}
+            <strong>Waiting</strong>, where it can be re-issued or deleted.
           </p>
         </div>
       ) : null}
@@ -1295,25 +1296,12 @@ const styles = {
   },
   workerPageName: { margin: 0, fontSize: 24, fontWeight: 400, color: "#0f172a" },
   workerSubline: { margin: "4px 0 0", fontSize: 13, color: "#475569" },
-  workerCounts: { display: "flex", gap: 10 },
+  workerCounts: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" },
   workerCount: {
-    minWidth: 96,
-    padding: "10px 14px",
-    borderRadius: 14,
-    background: "#f8fafc",
-    border: "1px solid #e2e8f0",
+    flex: "0 1 auto",
+    minWidth: 92,
     textAlign: "center",
   },
-  // What he has finished steps back: it is not a load.
-  workerCountQuiet: { background: "#ffffff", color: "#94a3b8" },
-  workerCountValue: {
-    margin: 0,
-    fontSize: 22,
-    fontWeight: 800,
-    color: "inherit",
-    fontVariantNumeric: "tabular-nums",
-  },
-  workerCountLabel: { margin: "2px 0 0", fontSize: 12, color: "#64748b" },
   reasonLabel: {
     display: "block",
     marginTop: 4,
