@@ -792,4 +792,11 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.doesNotMatch(page, /label: "Why it was sent"/);
   assert.match(page, /key: "updatedAt",\s*label: "Updated At",\s*filter: "date"/);
   assert.match(page, /buildUpdatedAtColumn\(\)/);
+
+  const mapModal = await readFile(
+    new URL("../src/pages/operations/ito-dashboard/WorkerMetersMapModal.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(mapModal, /Worker live GPS/);
+  assert.doesNotMatch(mapModal, /readWorkerLivePoint/);
 });

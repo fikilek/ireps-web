@@ -10,7 +10,6 @@ import { useGetWardBoundaryByPcodeQuery } from "../../../redux/mapWardsApi";
 import { NAV } from "../dashboard/operationsSummary";
 import {
   WORKER_MAP_LEGEND,
-  readWorkerLivePoint,
   resolveWorkerMapPoints,
 } from "./workerMetersMap";
 
@@ -127,8 +126,6 @@ function WardOutlineLayer({ geometry, hasPins }) {
 function WorkerMetersLayer({
   markers,
   selectedId,
-  workerLivePoint,
-  workerName,
   onSelect,
 }) {
   const map = useMap();
@@ -170,42 +167,19 @@ function WorkerMetersLayer({
       created.push(marker);
     }
 
-    if (workerLivePoint) {
-      const livePos = { lat: workerLivePoint.lat, lng: workerLivePoint.lng };
-      bounds.extend(livePos);
-
-      const workerMarker = new window.google.maps.Marker({
-        map,
-        position: livePos,
-        title: `${workerName || "Field worker"} (live location)`,
-        zIndex: 35,
-        label: {
-          text: "W",
-          color: "#ffffff",
-          fontSize: "10px",
-          fontWeight: "800",
-        },
-        icon: {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          scale: 9,
-          fillColor: "#0f172a",
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 2,
-        },
-      });
-
-      created.push(workerMarker);
-    }
-
-    if (!bounds.isEmpty() && !selectedId) {
-      map.fitBounds(bounds, 56);
+    if (!selectedId) {
+      if (markers.length === 1) {
+        map.setCenter({ lat: markers[0].lat, lng: markers[0].lng });
+        map.setZoom(16);
+      } else if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, 56);
+      }
     }
 
     return () => {
       created.forEach((m) => m.setMap(null));
     };
-  }, [map, markers, selectedId, workerLivePoint, workerName, onSelect]);
+  }, [map, markers, selectedId, onSelect]);
 
   return null;
 }
@@ -215,7 +189,6 @@ export default function WorkerMetersMapModal({
   jobs = [],
   wardPcode = "",
   wardNo = "",
-  liveLocation = null,
   onOpenMeter = null,
   onClose,
 }) {
@@ -293,11 +266,6 @@ export default function WorkerMetersMapModal({
     [jobs, metersById, premisesById],
   );
 
-  const workerLivePoint = useMemo(
-    () => readWorkerLivePoint(liveLocation),
-    [liveLocation],
-  );
-
   const selectedJob = useMemo(
     () => located.find((item) => item.id === selectedId) || null,
     [located, selectedId],
@@ -305,14 +273,13 @@ export default function WorkerMetersMapModal({
 
   const defaultCenter = useMemo(() => {
     if (located.length) return { lat: located[0].lat, lng: located[0].lng };
-    if (workerLivePoint) return workerLivePoint;
 
     const cLat = Number(wardBoundary?.centroid?.lat ?? wardBoundary?.centroid?.latitude);
     const cLng = Number(wardBoundary?.centroid?.lng ?? wardBoundary?.centroid?.longitude);
     if (Number.isFinite(cLat) && Number.isFinite(cLng)) return { lat: cLat, lng: cLng };
 
     return FALLBACK_CENTER;
-  }, [located, workerLivePoint, wardBoundary]);
+  }, [located, wardBoundary]);
 
   useEffect(() => {
     if (typeof document === "undefined") return undefined;
@@ -396,12 +363,6 @@ export default function WorkerMetersMapModal({
                 {item.label}
               </span>
             ))}
-            {workerLivePoint ? (
-              <span style={styles.legendItem}>
-                <span style={{ ...styles.legendDot, background: "#0f172a" }}>W</span>
-                Worker live GPS
-              </span>
-            ) : null}
           </div>
 
           {loadError ? (
@@ -421,7 +382,7 @@ export default function WorkerMetersMapModal({
               <strong>Google Maps key missing.</strong>
               <span>VITE_GOOGLE_MAPS_API_KEY is required to display the map.</span>
             </div>
-          ) : located.length === 0 && !workerLivePoint ? (
+          ) : located.length === 0 ? (
             <div style={styles.stateCard}>
               <strong>No GPS coordinates available for these meters.</strong>
               <span>
@@ -442,13 +403,11 @@ export default function WorkerMetersMapModal({
                 >
                   <WardOutlineLayer
                     geometry={wardBoundary?.geometry}
-                    hasPins={located.length > 0 || Boolean(workerLivePoint)}
+                    hasPins={located.length > 0}
                   />
                   <WorkerMetersLayer
                     markers={located}
                     selectedId={selectedId}
-                    workerLivePoint={workerLivePoint}
-                    workerName={worker.name}
                     onSelect={setSelectedId}
                   />
                 </Map>

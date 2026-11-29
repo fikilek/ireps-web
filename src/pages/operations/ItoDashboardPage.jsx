@@ -1109,7 +1109,6 @@ export default function ItoDashboardPage() {
           jobs={workerMapJobs}
           wardPcode={wardPcode}
           wardNo={workerMapJobs[0]?.wardNo || geoState?.selectedWard?.wardNo || scope?.wardNo || ""}
-          liveLocation={liveByUid[workerMap.uid] || null}
           onOpenMeter={(trnId) => {
             setWorkerMap(null);
             setMeterTrnId(trnId);
