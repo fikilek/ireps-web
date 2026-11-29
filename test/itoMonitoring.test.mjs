@@ -208,9 +208,9 @@ test("the figures above the table are the sum of the rows beneath it", () => {
 test("refusals are said in words beneath the table, never dropped", () => {
   const rows = buildWorkerRows({ trns: [job(), refused(), refused()], nowMs: NOW });
 
-  assert.deepEqual(monitoringAside(rows), ["2 refusals in this ward"]);
+  assert.deepEqual(monitoringAside(rows), ["2 rejected in this ward"]);
   assert.deepEqual(monitoringAside(buildWorkerRows({ trns: [refused()], nowMs: NOW })), [
-    "1 refusal in this ward",
+    "1 rejected in this ward",
   ]);
   assert.deepEqual(monitoringAside(buildWorkerRows({ trns: [job()], nowMs: NOW })), []);
 });
@@ -367,8 +367,8 @@ test("the screen reconciles its own two numbers", () => {
     `expected the reconciliation, got: ${JSON.stringify(notes)}`,
   );
 
-  // and the refusals are still said
-  assert.ok(notes.some((n) => n.includes("4 refusals")));
+  // and the rejections are still said
+  assert.ok(notes.some((n) => n.includes("4 rejected")));
 });
 
 test("it says nothing when everything in the ward is held", () => {
@@ -388,7 +388,7 @@ test("it still works when the ward's work was not handed in", () => {
   const notes = monitoringAside(rows);
 
   assert.ok(!notes.some((n) => n.includes("waiting in the pool")));
-  assert.ok(notes.some((n) => n.includes("1 refusal")));
+  assert.ok(notes.some((n) => n.includes("1 rejected")));
 });
 
 /** A job held by one named worker, with a server update time. */
@@ -550,18 +550,22 @@ test("ITO v2: KPIs, Per worker columns, view buttons, Map modal, and IrepsTable 
   assert.doesNotMatch(page, /key: "oldestWaiting"/);
   assert.doesNotMatch(page, /key: "lastHeard"/);
 
-  // 7 KPIs + 9 Per worker columns in exact order
+  // Refused KPI & Per worker column removed (DR-R001 5.1 / 9.1.1: REJECTED is not a state)
+  assert.doesNotMatch(page, /label: "Refused"/);
+  assert.doesNotMatch(page, /key: "refused"/);
+
+  // 6 KPIs + 8 Per worker columns in exact order
   const figuresBlock = page.slice(page.indexOf("const figures = ["), page.indexOf("const columns = useMemo"));
   assert.deepEqual(
     [...figuresBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
-    ["Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL", "Refused"],
+    ["Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL"],
   );
 
   const colsStart = page.indexOf("const columns = useMemo");
   const colsBlock = page.slice(colsStart, page.indexOf("], []);", colsStart));
   assert.deepEqual(
     [...colsBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
-    ["Field worker", "Map", "Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL", "Refused"],
+    ["Field worker", "Map", "Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL"],
   );
 
   // Map icon omitted for unheld / Total = 0 rows
@@ -656,7 +660,6 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
   assert.deepEqual(filterItoWorkByKpi(trns, "completed").map((t) => t.id), ["t-completed"]);
   assert.deepEqual(filterItoWorkByKpi(trns, "qaPass").map((t) => t.id), ["t-qapass"]);
   assert.deepEqual(filterItoWorkByKpi(trns, "qaFail").map((t) => t.id), ["t-qafail"]);
-  assert.deepEqual(filterItoWorkByKpi(trns, "refused").map((t) => t.id), ["t-refused"]);
 
   // Downstream Per worker + worker job list only show QA PASS TRNs when QA PASS is selected.
   const qaPassWork = filterItoWorkByKpi(trns, "qaPass");
@@ -665,35 +668,29 @@ test("ITO KPI filters: filterItoWorkByKpi narrows TRNs per KPI without altering 
   assert.deepEqual(buildWorkerJobRows(qaPassWork, "u2", NOW).map((j) => j.id), ["t-qapass"]);
   assert.equal(buildWorkerJobRows(qaPassWork, "u1", NOW).length, 0);
 
-  // Kaiser refused a TRN that Simo later completed: Kaiser must NOT appear with Completed: 0
-  // when filtering by Completed, even though Kaiser's refusal lives on that TRN.
-  const kaiserRefusedThenCompleted = refused({
-    id: "t-completed-after-refusal",
+  // Kaiser rejected a TRN that Simo later completed: Kaiser must NOT appear with Completed: 0
+  // when filtering by Completed, even though Kaiser's rejection lives on that TRN.
+  const kaiserRejectedThenCompleted = refused({
+    id: "t-completed-after-rejection",
     workflowState: "COMPLETED",
     assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] },
     workflow: {
       rejections: [{ uid: "kaiser", name: "Kaiser Kaiser", reason: "No access" }],
     },
   });
-  const completedWork = filterItoWorkByKpi([...trns, kaiserRefusedThenCompleted], "completed");
+  const completedWork = filterItoWorkByKpi([...trns, kaiserRejectedThenCompleted], "completed");
   const rawCompletedWorkers = buildWorkerRows({ trns: completedWork, nowMs: NOW });
   assert.ok(rawCompletedWorkers.some((w) => w.uid === "kaiser" && w.completed === 0));
   const filteredCompletedWorkers = filterWorkerRowsByKpi(rawCompletedWorkers, "completed");
   assert.deepEqual(filteredCompletedWorkers.map((w) => w.uid), ["u2"]);
-  assert.deepEqual(
-    filterWorkerRowsByKpi(
-      buildWorkerRows({ trns: filterItoWorkByKpi([...trns, kaiserRefusedThenCompleted], "refused"), nowMs: NOW }),
-      "refused",
-    ).map((w) => w.uid),
-    ["kaiser"],
-  );
 
   // Page wiring assertions: KPI cards are buttons, totals use unfilteredRows when kpiFilter active,
-  // and Clear Filters resets kpiFilter.
+  // zero-count rows excluded from Per worker, and Clear Filters resets kpiFilter.
   const page = await readFile(
     new URL("../src/pages/operations/ItoDashboardPage.jsx", import.meta.url),
     "utf8",
   );
+  assert.match(page, /row\.total > 0 \|\| row\.unaccounted\?\.length > 0/);
   assert.match(page, /filterItoWorkByKpi\(work, kpiFilter\)/);
   assert.match(page, /filterWorkerRowsByKpi\(/);
   assert.match(page, /summariseWorkers\(kpiFilter \? unfilteredRows : visible\)/);

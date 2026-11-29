@@ -102,10 +102,6 @@ export function filterItoWorkByKpi(work, kpiKey) {
 
   if (!key || key === "total") return list;
 
-  if (key === "refused") {
-    return list.filter((trn) => refusalsOn(trn).length > 0);
-  }
-
   return list.filter((trn) => columnFor(readWorkflowState(trn)) === key);
 }
 
@@ -546,9 +542,9 @@ export function monitoringAside(rows, work = null) {
     }
   }
 
-  // A refusal is not a place work sits, so it has no column and is said in
-  // words instead of being dropped (`DR-R001` 5.1).
-  if (refusals > 0) notes.push(`${refusals} ${refusals === 1 ? "refusal" : "refusals"} in this ward`);
+  // A rejection returns the TRN to CREATED (`DR-R001` 5.1) — it has no state
+  // or worker column, so any rejection count is noted beneath the table.
+  if (refusals > 0) notes.push(`${refusals} rejected in this ward`);
   if (unplaced.length) notes.push(`not in any column: ${unplaced.join(", ")}`);
 
   return notes;

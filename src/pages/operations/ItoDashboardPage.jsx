@@ -626,9 +626,16 @@ export default function ItoDashboardPage() {
     [role, busyId],
   );
 
-  const unfilteredRows = useMemo(
+  const rawWorkerRows = useMemo(
     () => buildWorkerRows({ trns: work, usersById, liveByUid, nowMs }),
     [work, usersById, liveByUid, nowMs],
+  );
+
+  // Per worker shows only workers currently holding TRNs (`DR-R001` 9.1.1);
+  // rejected work returns to CREATED (`Waiting`) and leaves no all-zero row here.
+  const unfilteredRows = useMemo(
+    () => rawWorkerRows.filter((row) => row.total > 0 || row.unaccounted?.length > 0),
+    [rawWorkerRows],
   );
 
   const rows = useMemo(() => {
@@ -663,12 +670,11 @@ export default function ItoDashboardPage() {
     [kpiFilter, unfilteredRows, visible],
   );
   const aside = useMemo(
-    () => monitoringAside(kpiFilter ? rows : visible, kpiFilteredWork),
-    [kpiFilter, rows, visible, kpiFilteredWork],
+    () => monitoringAside(kpiFilter ? rows : rawWorkerRows, kpiFilteredWork),
+    [kpiFilter, rows, rawWorkerRows, kpiFilteredWork],
   );
 
-  // The columns' totals over the rows shown. A refusal is not a column -
-  // it is something a worker did, so it sits outside the total (`DR-R001` 5.1).
+  // Six state-backed KPI figures matching the Per worker columns (`DR-R001` 9.1.1).
   const figures = [
     { key: "total", label: "Total", value: totals.total, lead: true },
     { key: "issued", label: "Issued", value: totals.issued },
@@ -676,7 +682,6 @@ export default function ItoDashboardPage() {
     { key: "completed", label: "Completed", value: totals.completed },
     { key: "qaPass", label: "QA PASS", value: totals.qaPass },
     { key: "qaFail", label: "QA FAIL", value: totals.qaFail },
-    { key: "refused", label: "Refused", value: totals.refused, attention: true },
   ];
   const activeKpiLabel = kpiFilter
     ? figures.find((figure) => figure.key === kpiFilter)?.label || kpiFilter
@@ -746,17 +751,6 @@ export default function ItoDashboardPage() {
     { key: "completed", label: "Completed", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.completed },
     { key: "qaPass", label: "QA PASS", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.qaPass },
     { key: "qaFail", label: "QA FAIL", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.qaFail },
-    {
-      // What he did, not what he holds — so it sits outside his Total.
-      key: "refused",
-      label: "Refused",
-      align: "right",
-      sortable: true,
-      cellStyle: styles.numericCell,
-      value: (row) => row.refused,
-      render: (row) =>
-        row.refused > 0 ? <strong style={styles.rejected}>{row.refused}</strong> : row.refused,
-    },
   ], []);
 
   return (
@@ -844,7 +838,7 @@ export default function ItoDashboardPage() {
           />
 
           <p style={styles.footnote}>
-            Everything that came back is here — made and not yet allocated, refused
+            Everything that came back is here — made and not yet allocated, rejected
             by a worker, taken back by the office, or expired after three days of
             silence. Allocate it from the meter, or delete it from this row.{" "}
             <strong>Waiting</strong> is from when it came back, not from when it was
@@ -898,13 +892,8 @@ export default function ItoDashboardPage() {
                   style={{
                     ...styles.figure,
                     ...(figure.lead && !kpiFilter ? styles.figureLead : null),
-                    ...(figure.attention && Number(figure.value) > 0 ? styles.figureAttention : null),
                     ...(figure.quiet ? styles.figureQuiet : null),
-                    ...(isFilterHighlight
-                      ? figure.attention
-                        ? styles.figureAttentionActive
-                        : styles.figureActive
-                      : null),
+                    ...(isFilterHighlight ? styles.figureActive : null),
                   }}
                 >
                   <p style={figure.lead ? { ...styles.figureValue, ...styles.figureValueLead } : styles.figureValue}>
@@ -948,7 +937,7 @@ export default function ItoDashboardPage() {
 
           <p style={styles.footnote}>
             <strong>The worker something last happened to is at the top</strong> —
-            issued, accepted, refused or finished, whichever moved most recently; a
+            issued, accepted, rejected or finished, whichever moved most recently; a
             worker whose records carry no readable time sorts to the bottom, never
             the top. <strong>Press a worker's name</strong> to open his page, where
             his jobs are listed one by one and can be taken back off him.{" "}
@@ -1367,16 +1356,10 @@ const styles = {
     transition: "border-color 120ms ease, background 120ms ease, box-shadow 120ms ease",
   },
   figureLead: { borderColor: "#0f172a" },
-  figureAttention: { background: "#fff5f5", borderColor: "#fecaca" },
   figureActive: {
     borderColor: "#185FA5",
     background: "#eff6ff",
     boxShadow: "0 0 0 2px rgba(24, 95, 165, 0.16)",
-  },
-  figureAttentionActive: {
-    borderColor: "#A32D2D",
-    background: "#fee2e2",
-    boxShadow: "0 0 0 2px rgba(163, 45, 45, 0.16)",
   },
   figureQuiet: { borderStyle: "dashed", borderColor: "#b45309" },
   figureValue: { margin: 0, fontSize: 22, fontWeight: 600, color: "#0f172a" },
@@ -1391,7 +1374,6 @@ const styles = {
   workerSub: { display: "block", fontSize: 11, color: "#64748b" },
   numericCell: { fontVariantNumeric: "tabular-nums" },
   total: { fontSize: 15, fontWeight: 700, color: "#0f172a" },
-  rejected: { color: "#A32D2D" },
   aside: { margin: 0, fontSize: 12, color: "#78350f" },
   footnote: { margin: 0, fontSize: 12, lineHeight: 1.5, color: "#475569" },
 };
