@@ -53,6 +53,7 @@ import { NAV, readTrnType } from "./dashboard/operationsSummary";
 import {
   ITO_TRN_LETTERS,
   ITO_TRN_TYPES,
+  buildAllTrnRows,
   buildDeletedRows,
   buildWaitingRows,
   buildWorkerJobRows,
@@ -75,6 +76,7 @@ import {
 
 const VIEWS = [
   { key: "worker", label: "Per worker", ready: true },
+  { key: "all", label: "All", ready: true },
   // `DR-R001` 9.2: Created needs a place to be seen, or a refused job falls
   // down a hole - nobody clicked a meter to make it, so no meter click will
   // find it again.
@@ -224,6 +226,11 @@ export default function ItoDashboardPage() {
   }, [liveData]);
 
   const work = useMemo(() => selectItoWork(trns.data, { trnTypes }), [trns.data, trnTypes]);
+
+  const allRows = useMemo(
+    () => buildAllTrnRows(work, nowMs, { usersById, liveByUid }),
+    [work, nowMs, usersById, liveByUid],
+  );
 
   // Everything waiting to be given out: made and not yet allocated, refused,
   // taken back, or expired. They all land in one place (`DR-R001` 5). The row
@@ -397,6 +404,56 @@ export default function ItoDashboardPage() {
     // A tick on a job that has gone is a tick on nothing.
     if (result.ok) setPicked(new Set());
   }
+
+  const allColumns = useMemo(
+    () => [
+      ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
+      {
+        key: "workerName",
+        label: "Field worker",
+        filter: "text",
+        sortable: true,
+        minWidth: 160,
+        value: (row) => row.workerName,
+        render: (row) =>
+          row.workerUid ? (
+            <DataActionButton
+              compact
+              icon={<WorkerActionIcon />}
+              onClick={() =>
+                setWorker({
+                  uid: row.workerUid,
+                  name: row.workerName,
+                  role: row.workerRole,
+                  provider: row.workerProvider,
+                  lastHeard: row.workerLastHeard,
+                })
+              }
+              title={`Open ${row.workerName}'s page`}
+            >
+              {row.workerName}
+            </DataActionButton>
+          ) : (
+            row.workerName
+          ),
+      },
+      { key: "reason", label: "Why it was sent", filter: "text", sortable: true, value: (row) => row.reason },
+      { key: "state", label: "Status", filter: "select", sortable: true, value: (row) => row.state },
+      { key: "heldFor", label: "Days Since Issue", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.heldFor },
+      { key: "expires", label: "Time To Unallocate", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.expires },
+      {
+        key: "updatedAt",
+        label: "Updated At",
+        filter: "text",
+        sortable: true,
+        minWidth: 185,
+        cellStyle: styles.numericCell,
+        value: (row) => row.updatedAt,
+        sortValue: (row) => row.updatedAtMs ?? -1,
+      },
+    ],
+    [],
+  );
 
   const waitingColumns = useMemo(
     () => [
@@ -825,6 +882,25 @@ export default function ItoDashboardPage() {
             ? "Choose a ward above to load the monitoring."
             : "Activate a Local Municipality workbase to load the monitoring."}
         </p>
+      ) : view === "all" ? (
+        <>
+          <IrepsTable
+            title="All transactions"
+            columns={allColumns}
+            rows={allRows}
+            rowKey={(row, index) => row.id || `all-${index}`}
+            loading={trns.isLoading}
+            emptyText="No office-issued work in this ward matches the ticks."
+            stickyFirstColumn
+          />
+
+          <p style={styles.footnote}>
+            Every non-deleted office-issued transaction in this ward matching the ticks above,
+            sorted with the latest update on top. Press any <strong>Meter No</strong>,{" "}
+            <strong>ERF</strong>, <strong>Address</strong>, or <strong>Field worker</strong> chip to
+            open its full details.
+          </p>
+        </>
       ) : view === "created" ? (
         <>
           <IrepsTable

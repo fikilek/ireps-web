@@ -784,6 +784,62 @@ export function describeExpiry(trn, nowMs) {
   return hours >= 24 ? `in ${Math.floor(hours / 24)} d` : `in ${hours} h`;
 }
 
+function buildTrnMonitoringRow(trn, nowMs) {
+  const state = columnFor(readWorkflowState(trn));
+  const issuedAtMs = toMs(trn?.issuedAt ?? trn?.workflow?.issuedAt);
+  const updatedAtRaw = trn?.metadata?.updatedAt ?? trn?.updatedAt;
+  const updatedAtMs = toMs(updatedAtRaw);
+
+  return {
+    ...baseTrnIdentityFields(trn),
+    // The office's own reason for sending it, in the words it chose.
+    reason:
+      text(trn?.instructionReasonWords) ||
+      text(trn?.assignment?.instruction?.reason?.words) ||
+      NAV,
+    state: titleCase(readWorkflowState(trn)) || NAV,
+    isIssued: state === "issued",
+    isCompleted: isFinishedColumn(state),
+    // A state the five cannot place. It is drawn and counted, and no
+    // action is offered on it - the machine would refuse one anyway, and
+    // offering a button that cannot work is worse than offering none.
+    unplaceable: state === null,
+    // How long it has been his. From when it was issued - that IS when it
+    // became his - and NAv when nothing recorded it.
+    heldFor: describeAge(issuedAtMs, nowMs),
+    expires: describeExpiry(trn, nowMs),
+    issuedAtMs,
+    updatedAt: formatSaDateTime(updatedAtRaw),
+    updatedAtMs,
+    lastUpdatedMs: updatedAtMs,
+  };
+}
+
+/** Flat table of every non-deleted office-issued TRN in the ward, latest updated on top. */
+export function buildAllTrnRows(work, nowMs, { usersById = {}, liveByUid = {} } = {}) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+
+  return (Array.isArray(work) ? work : [])
+    .map((trn) => {
+      const holder = holderOf(trn);
+      const uid = holder?.id || "";
+      const user = uid ? usersById?.[uid] || null : null;
+      const live = uid ? liveByUid?.[uid] || null : null;
+      const capturedAt = live?.capturedAtMs ?? live?.capturedAt ?? null;
+      const waiting = isWaitingToBeGivenOut(trn);
+
+      return {
+        ...buildTrnMonitoringRow(trn, nowMs),
+        workerUid: uid,
+        workerName: uid ? text(user?.name) || holder.name || NAV : waiting ? "Waiting" : NAV,
+        workerRole: uid ? text(user?.role) || NAV : NAV,
+        workerProvider: uid ? text(user?.serviceProviderName) || "" : "",
+        workerLastHeard: uid ? describeHeard(toMs(capturedAt), now) : NAV,
+      };
+    })
+    .sort(sortByLatestUpdatedDesc);
+}
+
 /**
  * Every job one worker holds. `DR-R001` 9.3.
  *
@@ -822,45 +878,7 @@ export function buildWorkerJobRows(work, uid, nowMs) {
       // raw word and is offered no action.
       return ["issued", "accepted", "completed", "qaPass", "qaFail"].includes(placed) || placed === null;
     })
-    .map((trn) => {
-      const state = columnFor(readWorkflowState(trn));
-      const issuedAtMs = toMs(trn?.issuedAt ?? trn?.workflow?.issuedAt);
-      const updatedAtRaw = trn?.metadata?.updatedAt ?? trn?.updatedAt;
-      const updatedAtMs = toMs(updatedAtRaw);
-
-      return {
-        ...baseTrnIdentityFields(trn),
-        // The office's own reason for sending it, in the words it chose.
-        reason:
-          text(trn?.instructionReasonWords) ||
-          text(trn?.assignment?.instruction?.reason?.words) ||
-          NAV,
-        // THE TRANSACTION'S OWN STATUS. Owner, 13 October 2026: "why not use
-        // the TRN STATUS here ?"
-        //
-        // This column used to say "Waiting for him" and "He has taken it" -
-        // a second vocabulary for a fact iREPS already has one word for, and
-        // one that could not be matched against the Issued / Accepted /
-        // Completed headings on the page above it, or against the same four
-        // boxes on the worker's phone. One word, one meaning: the status is
-        // ISSUED, ACCEPTED or COMPLETED, written as iREPS writes it.
-        state: titleCase(readWorkflowState(trn)) || NAV,
-        isIssued: state === "issued",
-        isCompleted: isFinishedColumn(state),
-        // A state the five cannot place. It is drawn and counted, and no
-        // action is offered on it - the machine would refuse one anyway, and
-        // offering a button that cannot work is worse than offering none.
-        unplaceable: state === null,
-        // How long it has been his. From when it was issued - that IS when it
-        // became his - and NAv when nothing recorded it.
-        heldFor: describeAge(issuedAtMs, nowMs),
-        expires: describeExpiry(trn, nowMs),
-        issuedAtMs,
-        updatedAt: formatSaDateTime(updatedAtRaw),
-        updatedAtMs,
-        lastUpdatedMs: updatedAtMs,
-      };
-    })
+    .map((trn) => buildTrnMonitoringRow(trn, nowMs))
     .sort(sortByLatestUpdatedDesc);
 }
 

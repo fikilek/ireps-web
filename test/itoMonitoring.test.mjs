@@ -734,3 +734,57 @@ test("ITO selectors exclude TRN BGO bulk geofence child TRNs even with originCha
   assert.equal(summary.accepted, 0);
   assert.equal(summary.completed, 0);
 });
+
+test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first and page wires All tab", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { buildAllTrnRows } = await import(
+    "../src/pages/operations/ito-dashboard/itoMonitoring.js"
+  );
+
+  const work = [
+    job({
+      id: "t-old",
+      astNo: "M-OLD",
+      workflowState: "ISSUED",
+      assignment: { targets: [{ type: "USER", id: "u1", name: "Peter" }] },
+      metadata: { updatedAt: "2026-10-12T08:00:00.000Z" },
+    }),
+    refused({
+      id: "t-waiting",
+      astNo: "M-WAIT",
+      metadata: { updatedAt: "2026-10-12T10:00:00.000Z" },
+    }),
+    job({
+      id: "t-newest",
+      astNo: "M-NEW",
+      workflowState: "QA PASS",
+      assignment: { targets: [{ type: "USER", id: "u2", name: "Simo" }] },
+      metadata: { updatedAt: "2026-10-12T12:00:00.000Z" },
+    }),
+  ];
+
+  const rows = buildAllTrnRows(work, NOW, {
+    usersById: { u2: { name: "Simo Phemba", role: "FWR", serviceProviderName: "RSTE" } },
+  });
+
+  assert.deepEqual(rows.map((r) => r.id), ["t-newest", "t-waiting", "t-old"]);
+  assert.equal(rows[0].workerName, "Simo Phemba");
+  assert.equal(rows[0].workerProvider, "RSTE");
+  assert.equal(rows[0].state, "Qa pass");
+  assert.match(rows[0].updatedAt, /SAST$/);
+  assert.equal(rows[1].workerName, "Waiting");
+  assert.equal(rows[1].workerUid, "");
+
+  const page = await readFile(
+    new URL("../src/pages/operations/ItoDashboardPage.jsx", import.meta.url),
+    "utf8",
+  );
+  const viewsBlock = page.slice(page.indexOf("const VIEWS = ["), page.indexOf("];", page.indexOf("const VIEWS = [")));
+  assert.deepEqual(
+    [...viewsBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    ["Per worker", "All", "Waiting", "Deleted"],
+  );
+  assert.match(page, /view === "all"/);
+  assert.match(page, /title="All transactions"/);
+  assert.match(page, /const allColumns = useMemo/);
+});
