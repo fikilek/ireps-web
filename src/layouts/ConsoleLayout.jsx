@@ -231,13 +231,13 @@ const navSections = [
         label: "Operations",
         items: [
           {
-            // UI-R009: one dashboard. TB, BGO and ITO are reached from it.
-            label: "Dashboard",
-            path: "/operations/dashboard",
+            // UI-R009 0.4.0: no shared Operations Dashboard; ITO opens directly.
+            label: "Adhoc Workorders (Individual)",
+            path: "/operations/ito",
             allowedRoles: MANAGEMENT_ROLES,
           },
           {
-            label: "TRN BGO Register",
+            label: "Adhoc Workorders (Bulk)",
             path: "/operations/trn-bgo",
             allowedRoles: MANAGEMENT_ROLES,
           },
@@ -472,25 +472,42 @@ function getFlatNavItems(sections = []) {
 }
 
 function getActiveNavItem(items = [], pathname) {
-  // UI-R009: TB and BGO no longer have menu entries of their own - the one
-  // Dashboard entry is their parent, so standing on either of their pages
-  // lights it. Without this they fall through to Operations Overview, which
-  // is a different page, and the menu would point at the wrong room.
-  const isUnderOneDashboard =
-    pathname === "/operations/dashboard" ||
-    pathname === "/operations/ito-dashboard" ||
-    pathname === "/operations/tb-dashboard" ||
-    /^\/operations\/targeted-batches\/[^/]+\/dashboard$/.test(pathname) ||
-    pathname.includes("/bgo-dashboard");
+  // UI-R009 0.4.0: each operation's dashboard highlights its own parent operation entry.
+  const routeParentMap = [
+    {
+      match:
+        pathname === "/operations/ito" ||
+        pathname === "/operations/ito-dashboard" ||
+        pathname === "/operations/dashboard",
+      path: "/operations/ito",
+    },
+    {
+      match:
+        pathname === "/operations/bgo-dashboard" ||
+        /^\/operations\/tc-uploads\/[^/]+\/bgo-dashboard$/.test(pathname),
+      path: "/operations/trn-bgo",
+    },
+    {
+      match:
+        pathname === "/operations/tb-dashboard" ||
+        /^\/operations\/targeted-batches\/[^/]+\/dashboard$/.test(pathname),
+      path: "/operations/targeted-batches",
+    },
+    {
+      match:
+        pathname === "/operations/bgo/dashboard" ||
+        pathname.includes("/bgo-dashboard") ||
+        pathname.startsWith("/operations/bgo/dashboard"),
+      path: "/operations/bgo",
+    },
+  ];
 
-  if (isUnderOneDashboard) {
-    const oneDashboard = items.find(
-      (item) => item.path === "/operations/dashboard",
-    );
+  for (const mapping of routeParentMap) {
+    if (!mapping.match) continue;
 
-    if (oneDashboard) {
-      return oneDashboard;
-    }
+    const parent = items.find((item) => item.path === mapping.path);
+
+    if (parent) return parent;
   }
 
   const matchingItems = items.filter((item) => pathname.startsWith(item.path));
@@ -507,7 +524,7 @@ function getPageTitle(activeNavItem, pathname) {
     return "MD BGO Batch Map";
   }
 
-  if (pathname === "/operations/ito-dashboard") {
+  if (pathname === "/operations/ito" || pathname === "/operations/ito-dashboard") {
     return "Adhoc Workorders (Individual)";
   }
 

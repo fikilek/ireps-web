@@ -43,7 +43,6 @@ import ItoPage from "../pages/operations/ItoPage";
 import TargetedBatchesPage from "../pages/operations/TargetedBatchesPage";
 import TargetedBatchDraftPage from "../pages/operations/TargetedBatchDraftPage";
 import TargetedBatchDashboardPage from "../pages/operations/TargetedBatchDashboardPage";
-import OperationsDashboardPage from "../pages/operations/OperationsDashboardPage";
 import ItoDashboardPage from "../pages/operations/ItoDashboardPage";
 import TargetedBatchDetailsPage from "../pages/operations/TargetedBatchDetailsPage";
 import TargetedBatchFinalReportPage from "../pages/operations/TargetedBatchFinalReportPage";
@@ -418,7 +417,7 @@ export default function AppRoutes() {
 
           <Route
             path="/operations"
-            element={<Navigate to="/operations/dashboard" replace />}
+            element={<Navigate to="/operations/ito" replace />}
           />
 
           {/* DR-R001 section 4: only a Manager and a supervisor issue this
@@ -530,27 +529,25 @@ export default function AppRoutes() {
             }
           />
 
-          {/* UI-R009: Operations has one dashboard, and it is the way into
-              the others. The three pages keep their own routes - only the
-              way in changed. */}
+          {/* UI-R009 0.4.0: no shared Operations Dashboard; ITO opens directly at
+              /operations/ito and each operation owns its own dashboard. */}
           <Route
-            path="/operations/dashboard"
-            element={
-              <RoleRoute allowedRoles={MANAGEMENT_ROLES}>
-                <OperationsDashboardPage />
-              </RoleRoute>
-            }
-          />
-
-          {/* DR-R001 9.1: reached from the one Dashboard, no menu entry of
-              its own. */}
-          <Route
-            path="/operations/ito-dashboard"
+            path="/operations/ito"
             element={
               <RoleRoute allowedRoles={MANAGEMENT_ROLES}>
                 <ItoDashboardPage />
               </RoleRoute>
             }
+          />
+
+          <Route
+            path="/operations/dashboard"
+            element={<Navigate to="/operations/ito" replace />}
+          />
+
+          <Route
+            path="/operations/ito-dashboard"
+            element={<Navigate to="/operations/ito" replace />}
           />
 
           <Route

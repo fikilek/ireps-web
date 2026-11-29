@@ -11,7 +11,7 @@
 // from, and nothing here claims more than it knows.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import IrepsTable from "../../components/table/IrepsTable";
 // THE SAME CHIP THE METER REGISTRY USES. Owner, 12 October 2026, holding the
@@ -798,12 +798,7 @@ export default function ItoDashboardPage() {
     <section style={styles.page}>
       <div style={styles.head}>
         <div>
-          <p style={styles.eyebrow}>
-            <Link to="/operations/dashboard" style={styles.crumb}>
-              Operations / Dashboard
-            </Link>{" "}
-            / ITO
-          </p>
+          <p style={styles.eyebrow}>Operations / Adhoc Workorders (Individual)</p>
           <h2 style={styles.title}>Adhoc Workorders (Individual)</h2>
         </div>
       </div>
@@ -1353,7 +1348,6 @@ const styles = {
     textTransform: "uppercase",
     color: "#64748b",
   },
-  crumb: { color: "#185FA5", textDecoration: "none" },
   title: { margin: 0, fontSize: 22, fontWeight: 600, color: "#0f172a" },
   lede: { margin: 0, fontSize: 13, color: "#475569" },
   views: { display: "flex", gap: 6, marginLeft: "auto" },

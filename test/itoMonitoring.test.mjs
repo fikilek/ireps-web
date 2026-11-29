@@ -800,4 +800,20 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.doesNotMatch(mapModal, /Worker live GPS/);
   assert.doesNotMatch(mapModal, /readWorkerLivePoint/);
   assert.match(page, /rightContent=\{\s*worker \? null :/);
+
+  // Direct /operations/ito route, no Operations Dashboard, and Operations sidebar labels
+  const layout = await readFile(
+    new URL("../src/layouts/ConsoleLayout.jsx", import.meta.url),
+    "utf8",
+  );
+  const routes = await readFile(
+    new URL("../src/routes/AppRoutes.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(layout, /label: "Adhoc Workorders \(Individual\)",\s*path: "\/operations\/ito"/);
+  assert.match(layout, /label: "Adhoc Workorders \(Bulk\)",\s*path: "\/operations\/trn-bgo"/);
+  assert.doesNotMatch(layout, /path: "\/operations\/dashboard"/);
+  assert.match(routes, /path="\/operations\/ito"[\s\S]*<ItoDashboardPage \/>/);
+  assert.doesNotMatch(routes, /<OperationsDashboardPage \/>/);
+  assert.doesNotMatch(page, /Operations \/ Dashboard/);
 });

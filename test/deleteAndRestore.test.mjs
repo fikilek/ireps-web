@@ -1016,7 +1016,7 @@ test("Deleted table columns, Final Delete SPV/MNG action, and Adhoc Workorders (
   const layout = await read("../src/layouts/ConsoleLayout.jsx");
 
   // Page title in both ConsoleLayout and ItoDashboardPage
-  assert.match(layout, /pathname === "\/operations\/ito-dashboard"/);
+  assert.match(layout, /pathname === "\/operations\/ito"/);
   assert.match(layout, /return "Adhoc Workorders \(Individual\)"/);
   assert.match(page, />Adhoc Workorders \(Individual\)</);
 
