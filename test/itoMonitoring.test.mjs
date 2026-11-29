@@ -10,16 +10,20 @@ import assert from "node:assert/strict";
 
 import {
   ITO_STATES,
+  buildWorkerJobRows,
   buildWorkerRows,
   columnFor,
   describeAge,
   describeTicks,
+  filterItoWorkByKpi,
+  formatWorkerLastHeard,
   holderOf,
   isWaitingToBeGivenOut,
   lettersFor,
   monitoringAside,
   refusalsOn,
   selectItoWork,
+  summariseWorkerJobs,
   summariseWorkers,
 } from "../src/pages/operations/ito-dashboard/itoMonitoring.js";
 
@@ -555,10 +559,18 @@ test("ITO v2: KPIs, Per worker columns, view buttons, Map modal, and IrepsTable 
   assert.doesNotMatch(page, /key: "refused"/);
 
   // 6 KPIs + 8 Per worker columns in exact order
-  const figuresBlock = page.slice(page.indexOf("const figures = ["), page.indexOf("const columns = useMemo"));
+  const figuresStart = page.indexOf("const figures = [");
+  const figuresBlock = page.slice(figuresStart, page.indexOf("];", figuresStart));
   assert.deepEqual(
     [...figuresBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
     ["Total", "Issued", "Accepted", "Completed", "QA PASS", "QA FAIL"],
+  );
+
+  const workerFiguresStart = page.indexOf("const workerFigures = [");
+  const workerFiguresBlock = page.slice(workerFiguresStart, page.indexOf("];", workerFiguresStart));
+  assert.deepEqual(
+    [...workerFiguresBlock.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]),
+    ["Total", "Issued", "Accepted", "Completed", "QA FAIL", "QA PASS"],
   );
 
   const colsStart = page.indexOf("const columns = useMemo");
@@ -827,4 +839,49 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   const appCss = await readFile(new URL("../src/App.css", import.meta.url), "utf8");
   assert.match(appCss, /\.sidebar-nav-label-stack\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s);
   assert.match(appCss, /\.sidebar-nav-label-line\s*\{[^}]*display:\s*block;[^}]*white-space:\s*nowrap;/s);
+
+  // Worker detail page: 6 canonical interactive KPI tiles (replacing he holds / not answered / finished)
+  const workerJobs = buildWorkerJobRows(
+    [
+      job({ id: "w1", workflowState: "ISSUED" }),
+      job({ id: "w2", workflowState: "ACCEPTED" }),
+      job({ id: "w3", workflowState: "COMPLETED" }),
+      job({ id: "w4", workflowState: "QA FAIL" }),
+      job({ id: "w5", workflowState: "QA PASS" }),
+      job({ id: "w6", workflowState: "QA PASS" }),
+    ],
+    "u1",
+    NOW,
+  );
+  assert.deepEqual(summariseWorkerJobs(workerJobs), {
+    total: 6,
+    issued: 1,
+    accepted: 1,
+    completed: 1,
+    qaFail: 1,
+    qaPass: 2,
+  });
+  const qaPassOnly = buildWorkerJobRows(
+    filterItoWorkByKpi(
+      [
+        job({ id: "w1", workflowState: "ISSUED" }),
+        job({ id: "w4", workflowState: "QA FAIL" }),
+        job({ id: "w5", workflowState: "QA PASS" }),
+      ],
+      "qaPass",
+    ),
+    "u1",
+    NOW,
+  );
+  assert.deepEqual(
+    qaPassOnly.map((r) => r.id),
+    ["w5"],
+  );
+  assert.equal(formatWorkerLastHeard("heard 1 d ago"), "last heard 1 d ago");
+  assert.equal(formatWorkerLastHeard("never heard from"), "never heard from");
+  assert.equal(formatWorkerLastHeard("NAv"), "never heard from");
+  assert.doesNotMatch(page, /he holds|not answered/);
+  assert.match(page, /formatWorkerLastHeard\(worker\.lastHeard\)/);
+  assert.match(page, /const workerFigures = \[/);
+  assert.match(page, /renderKpiButtons\(workerFigures,\s*styles\.workerCount\)/);
 });

@@ -797,6 +797,7 @@ function buildTrnMonitoringRow(trn, nowMs) {
       text(trn?.instructionReasonWords) ||
       text(trn?.assignment?.instruction?.reason?.words) ||
       NAV,
+    stateKey: state,
     state: titleCase(readWorkflowState(trn)) || NAV,
     isIssued: state === "issued",
     isCompleted: isFinishedColumn(state),
@@ -893,4 +894,33 @@ export function countWorkerCompleted(work, uid) {
 
     return holder && holder.id === wanted && isFinishedColumn(columnFor(readWorkflowState(trn)));
   }).length;
+}
+
+/** State-backed summary counts for a worker's detail header tiles (`DR-R001` 9.3). */
+export function summariseWorkerJobs(jobs = []) {
+  const counts = emptyCounts();
+
+  for (const job of Array.isArray(jobs) ? jobs : []) {
+    const key = job?.stateKey ?? columnFor(job?.state);
+
+    if (key && key in counts) {
+      counts[key] += 1;
+    }
+  }
+
+  return {
+    total: counts.issued + counts.accepted + counts.completed + counts.qaFail + counts.qaPass,
+    ...counts,
+  };
+}
+
+/** Cleanly format a worker's `describeHeard` phrase without duplicate "heard" wording. */
+export function formatWorkerLastHeard(lastHeard) {
+  const raw = text(lastHeard);
+
+  if (!raw || raw === NAV || raw === "never heard from") return "never heard from";
+  if (raw.toLowerCase().startsWith("last ")) return raw;
+  if (raw.toLowerCase().startsWith("heard ")) return `last ${raw}`;
+
+  return `last heard ${raw}`;
 }

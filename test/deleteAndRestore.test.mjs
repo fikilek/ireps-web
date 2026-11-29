@@ -895,14 +895,10 @@ test("a clickable row carries the pointer, and nothing else", async () => {
 test("his page says what it does not know", async () => {
   const source = await read("../src/pages/operations/ItoDashboardPage.jsx");
 
-  assert.match(source, /last heard from/);
+  assert.match(source, /formatWorkerLastHeard\(worker\.lastHeard\)/);
   assert.match(source, /an unknown age is not a long one/);
-
-  // It used to pin "it is his, but it is not a load" - the sentence that
-  // explained why finished work was counted and not listed. The table lists
-  // it now, so the footnote says what the table actually does.
-  assert.match(source, /Everything with his name on it in this ward/);
-  assert.match(source, /word his phone shows/);
+  assert.match(source, /Everything assigned to \{worker\.name\} in this ward/);
+  assert.match(source, /matching the[\s\S]*Per worker[\s\S]*columns and the interactive KPI tiles above/);
 });
 
 test("his page keeps the ward that was chosen above it", async () => {
