@@ -11,7 +11,7 @@
 // from, and nothing here claims more than it knows.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import IrepsTable from "../../components/table/IrepsTable";
 // THE SAME CHIP THE METER REGISTRY USES. Owner, 12 October 2026, holding the
@@ -175,16 +175,63 @@ function buildUpdatedAtColumn() {
   };
 }
 
+function buildTrnIdColumn(navigate) {
+  return {
+    key: "id",
+    label: "TRN ID",
+    filter: "text",
+    sortable: true,
+    minWidth: 210,
+    value: (row) => row.id,
+    render: (row) =>
+      row.id ? (
+        <button
+          type="button"
+          style={styles.trnLinkChip}
+          title={`Open ${row.id} in TRN Registry`}
+          onClick={() => navigate(`/registries/trns?trnId=${encodeURIComponent(row.id)}`)}
+        >
+          {row.id}
+        </button>
+      ) : (
+        NAV
+      ),
+  };
+}
+
 export default function ItoDashboardPage() {
   const { activeWorkbase, role } = useAuth();
   const lmPcode = getActiveLmPcode(activeWorkbase);
   const lmName = getActiveLmName(activeWorkbase);
 
-  const { geoState } = useGeo();
-  const { scope } = useWarehouse();
+  const { geoState, updateGeo } = useGeo();
+  const { available, scope } = useWarehouse();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedWardPcode = String(searchParams.get("wardPcode") || "").trim();
+  const requestedWorkerUid = String(searchParams.get("workerUid") || "").trim();
+  const requestedWorkerName = String(searchParams.get("workerName") || "").trim();
+  const requestedTrnId = String(searchParams.get("trnId") || "").trim();
 
   const wardPcode =
     String(scope?.wardPcode || "").trim() || readWardPcode(geoState?.selectedWard);
+
+  useEffect(() => {
+    if (!requestedWardPcode || !lmPcode || requestedWardPcode === wardPcode) return;
+
+    const wards = available?.wards || [];
+    const matchingWard = wards.find((item) => readWardPcode(item) === requestedWardPcode);
+
+    updateGeo({
+      selectedWard: matchingWard || {
+        id: requestedWardPcode,
+        pcode: requestedWardPcode,
+        wardPcode: requestedWardPcode,
+        name: `Ward ${requestedWardPcode}`,
+      },
+      selectedGeofence: null,
+      lastSelectionType: "WARD",
+    });
+  }, [requestedWardPcode, lmPcode, wardPcode, available?.wards, updateGeo]);
 
   // A ward is chosen before anything loads. `DR-R001` 9.1: work is allocated
   // per ward, and a municipality at once is tens of thousands of records.
@@ -329,17 +376,52 @@ export default function ItoDashboardPage() {
   //
   // It is a view of this screen rather than a route of its own, so it keeps
   // the ward that was chosen above it. Nothing in iREPS loads before a ward.
-  const [worker, setWorker] = useState(null);
+  const [selectedWorker, setSelectedWorker] = useState(null);
+  const rawWorkerRows = useMemo(
+    () => buildWorkerRows({ trns: work, usersById, liveByUid, nowMs }),
+    [work, usersById, liveByUid, nowMs],
+  );
+
+  const worker = useMemo(() => {
+    const uid = selectedWorker?.uid || requestedWorkerUid;
+
+    if (!uid) return null;
+
+    const liveMatch = rawWorkerRows.find((row) => row.uid === uid);
+
+    if (liveMatch) {
+      return {
+        uid: liveMatch.uid,
+        name: liveMatch.name,
+        role: liveMatch.role,
+        provider: liveMatch.provider,
+        lastHeard: liveMatch.lastHeard,
+      };
+    }
+
+    if (selectedWorker) return selectedWorker;
+
+    return {
+      uid,
+      name: requestedWorkerName || uid,
+      role: "FWR",
+      provider: "",
+      lastHeard: "never heard from",
+    };
+  }, [selectedWorker, requestedWorkerUid, requestedWorkerName, rawWorkerRows]);
 
   const allWorkerJobs = useMemo(
     () => buildWorkerJobRows(work, worker?.uid, nowMs),
-    [work, worker, nowMs],
+    [work, worker?.uid, nowMs],
   );
 
-  const workerJobs = useMemo(
-    () => buildWorkerJobRows(kpiFilteredWork, worker?.uid, nowMs),
-    [kpiFilteredWork, worker, nowMs],
-  );
+  const workerJobs = useMemo(() => {
+    const rowsForWorker = buildWorkerJobRows(kpiFilteredWork, worker?.uid, nowMs);
+
+    if (!requestedTrnId) return rowsForWorker;
+
+    return rowsForWorker.filter((row) => row.id === requestedTrnId);
+  }, [kpiFilteredWork, worker?.uid, nowMs, requestedTrnId]);
 
   const workerCounts = useMemo(
     () => summariseWorkerJobs(allWorkerJobs),
@@ -379,13 +461,34 @@ export default function ItoDashboardPage() {
       return;
     }
 
-    setWorker({
+    if (searchParams.toString()) {
+      setSearchParams({}, { replace: true });
+    }
+
+    setSelectedWorker({
       uid: row.uid,
       name: row.name,
       role: row.role,
       provider: row.provider,
       lastHeard: row.lastHeard,
     });
+  }
+
+  function clearFocusedTrn() {
+    if (!requestedTrnId) return;
+
+    const next = new URLSearchParams(searchParams);
+
+    next.delete("trnId");
+    setSearchParams(next, { replace: true });
+  }
+
+  function closeWorker() {
+    setSelectedWorker(null);
+
+    if (searchParams.toString()) {
+      setSearchParams({}, { replace: true });
+    }
   }
 
   function ask(action, row) {
@@ -429,6 +532,7 @@ export default function ItoDashboardPage() {
   const allColumns = useMemo(
     () => [
       ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
+      buildTrnIdColumn(navigate),
       {
         key: "workerName",
         label: "Field worker",
@@ -442,7 +546,7 @@ export default function ItoDashboardPage() {
               compact
               icon={<WorkerActionIcon />}
               onClick={() =>
-                setWorker({
+                openWorker({
                   uid: row.workerUid,
                   name: row.workerName,
                   role: row.workerRole,
@@ -463,7 +567,7 @@ export default function ItoDashboardPage() {
       { key: "expires", label: "Time To Unallocate", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.expires },
       buildUpdatedAtColumn(),
     ],
-    [],
+    [navigate],
   );
 
   const waitingColumns = useMemo(
@@ -563,6 +667,7 @@ export default function ItoDashboardPage() {
           ]
         : []),
       ...buildSharedMeterColumns({ setMeterTrnId, setMapView }),
+      buildTrnIdColumn(navigate),
       { key: "state", label: "Status", filter: "select", sortable: true, value: (row) => row.state },
       { key: "heldFor", label: "Days Since Issue", align: "right", sortable: true, cellStyle: styles.numericCell, value: (row) => row.heldFor },
       {
@@ -610,7 +715,7 @@ export default function ItoDashboardPage() {
           ]
         : []),
     ],
-    [role, busyId, worker, picked],
+    [role, busyId, worker, picked, navigate],
   );
 
   const deletedColumns = useMemo(
@@ -673,10 +778,7 @@ export default function ItoDashboardPage() {
     [role, busyId],
   );
 
-  const rawWorkerRows = useMemo(
-    () => buildWorkerRows({ trns: work, usersById, liveByUid, nowMs }),
-    [work, usersById, liveByUid, nowMs],
-  );
+  // Moved rawWorkerRows earlier so URL deep links resolve live worker details cleanly.
 
   // Per worker shows only workers currently holding TRNs (`DR-R001` 9.1.1);
   // rejected work returns to CREATED (`Waiting`) and leaves no all-zero row here.
@@ -1025,7 +1127,7 @@ export default function ItoDashboardPage() {
         <div style={styles.workerPage}>
           <div style={styles.workerHead}>
             <div>
-              <button type="button" style={styles.backLink} onClick={() => setWorker(null)}>
+              <button type="button" style={styles.backLink} onClick={closeWorker}>
                 ← All workers
               </button>
               <h2 style={styles.workerPageName}>{worker.name}</h2>
@@ -1070,6 +1172,17 @@ export default function ItoDashboardPage() {
             </div>
           ) : null}
 
+          {requestedTrnId ? (
+            <div style={styles.focusBanner}>
+              <span>
+                Filtered to TRN <strong>{requestedTrnId}</strong>
+              </span>
+              <button type="button" style={styles.pickedClear} onClick={clearFocusedTrn}>
+                Show all {allWorkerJobs.length} TRNs
+              </button>
+            </div>
+          ) : null}
+
           <IrepsTable
             title={`Issued to ${worker.name}`}
             columns={workerJobColumns}
@@ -1077,13 +1190,18 @@ export default function ItoDashboardPage() {
             rowKey={(row, index) => row.id || `job-${index}`}
             loading={trns.isLoading}
             emptyText={
-              kpiFilter
-                ? `${worker.name} has no ${activeKpiLabel} transactions in this ward.`
-                : `${worker.name} is holding nothing in this ward.`
+              requestedTrnId
+                ? `TRN ${requestedTrnId} is not listed under ${worker.name} in this ward.`
+                : kpiFilter
+                  ? `${worker.name} has no ${activeKpiLabel} transactions in this ward.`
+                  : `${worker.name} is holding nothing in this ward.`
             }
             stickyColumnKeys={["pick", "meterNo"]}
-            extraFiltersActive={Boolean(kpiFilter)}
-            onClearFilters={() => setKpiFilter(null)}
+            extraFiltersActive={Boolean(kpiFilter || requestedTrnId)}
+            onClearFilters={() => {
+              setKpiFilter(null);
+              clearFocusedTrn();
+            }}
           />
 
           <p style={styles.footnote}>
@@ -1415,6 +1533,33 @@ const styles = {
     color: "#64748b",
   },
   workerSub: { display: "block", fontSize: 11, color: "#64748b" },
+  trnLinkChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "3px 10px",
+    borderRadius: 999,
+    border: "1px solid #bfdbfe",
+    background: "#eff6ff",
+    color: "#1d4ed8",
+    fontFamily: "monospace",
+    fontSize: 11,
+    fontWeight: 700,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  },
+  focusBanner: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    flexWrap: "wrap",
+    padding: "8px 14px",
+    borderRadius: 12,
+    background: "#eff6ff",
+    border: "1px solid #bfdbfe",
+    fontSize: 13,
+    color: "#1e3a8a",
+  },
   numericCell: { fontVariantNumeric: "tabular-nums" },
   total: { fontSize: 15, fontWeight: 700, color: "#0f172a" },
   aside: { margin: 0, fontSize: 12, color: "#78350f" },

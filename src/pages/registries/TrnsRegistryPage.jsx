@@ -23,7 +23,7 @@ import {
   normalizeTargetType,
   resolveTargetMembers,
 } from "./trnIssuedTo.js";
-import { resolveTrnBgoLink } from "./trnBgoLink.js";
+import { resolveTrnOriginLink } from "./trnBgoLink.js";
 import BoundaryMapModal from "./components/BoundaryMapModal";
 import MeterDeepDetailsModal from "./components/MeterDeepDetailsModal";
 import TrnMediaGalleryModal from "./components/TrnMediaGalleryModal";
@@ -540,7 +540,7 @@ export default function TrnsRegistryPage() {
       const mediaFilterIsEmpty = filters.mediaCount === "";
       const mediaFilterValue = Number(filters.mediaCount);
       const mediaMatches = mediaFilterIsEmpty || Number.isFinite(mediaFilterValue) && Number(row.mediaCount) === mediaFilterValue;
-      return includesText(row.trnId, filters.trnId) && includesText(row.meterNo, filters.meterNo) && includesText(row.premiseAddress, filters.premiseAddress) && includesText(row.unitName, filters.unitName) && includesText(row.unitNo, filters.unitNo) && includesText(row.erfNo, filters.erfNo) && includesText(row.wardNo, filters.wardNo) && mediaMatches && matchesSelect(row.trnType, filters.trnType) && matchesSelect(row.hasAccess, filters.hasAccess) && includesText(row.accessReason, filters.accessReason) && matchesSelect(row.meterType, filters.meterType) && matchesSelect(row.astState, filters.astState) && includesText(row.anomaly, filters.anomaly) && includesText(row.anomalyDetail, filters.anomalyDetail) && includesText(row.normalisation, filters.normalisation) && includesText(row.createdByUser, filters.createdByUser) && includesText(formatIssuedToText(row.assignmentTargets), filters.issuedTo) && includesText(resolveTrnBgoLink(row)?.batchId || "NAv", filters.bgoBatch) && (includesText(getTrnUpdatedByUser(row), filters.updatedByUser || filters.completedByUser) || includesText(row.completedByUser, filters.updatedByUser || filters.completedByUser));
+      return includesText(row.trnId, filters.trnId) && includesText(row.meterNo, filters.meterNo) && includesText(row.premiseAddress, filters.premiseAddress) && includesText(row.unitName, filters.unitName) && includesText(row.unitNo, filters.unitNo) && includesText(row.erfNo, filters.erfNo) && includesText(row.wardNo, filters.wardNo) && mediaMatches && matchesSelect(row.trnType, filters.trnType) && matchesSelect(row.hasAccess, filters.hasAccess) && includesText(row.accessReason, filters.accessReason) && matchesSelect(row.meterType, filters.meterType) && matchesSelect(row.astState, filters.astState) && includesText(row.anomaly, filters.anomaly) && includesText(row.anomalyDetail, filters.anomalyDetail) && includesText(row.normalisation, filters.normalisation) && includesText(row.createdByUser, filters.createdByUser) && includesText(formatIssuedToText(row.assignmentTargets), filters.issuedTo) && includesText(resolveTrnOriginLink(row)?.label || "NAv", filters.bgoBatch) && (includesText(getTrnUpdatedByUser(row), filters.updatedByUser || filters.completedByUser) || includesText(row.completedByUser, filters.updatedByUser || filters.completedByUser));
     });
   }, [requestedTrnId]);
 
@@ -611,8 +611,8 @@ export default function TrnsRegistryPage() {
       { header: "Field Comment Voice Clip", value: row => fieldCommentMediaUrls(row.fieldComments?.voiceClips) },
       { header: "Field Comment Video", value: row => fieldCommentMediaUrls(row.fieldComments?.videos) },
       {
-        header: "BGO Batch",
-        value: (row) => resolveTrnBgoLink(row)?.batchId || "NAv",
+        header: "BGO / ITO Link",
+        value: (row) => resolveTrnOriginLink(row)?.label || "NAv",
       },
       {
         header: "Created By User",
@@ -1028,25 +1028,30 @@ export default function TrnsRegistryPage() {
     },
   }, {
     key: "bgoBatch",
-    label: "BGO Batch",
+    label: "BGO / ITO Link",
     filter: "text",
     sortable: true,
-    value: row => resolveTrnBgoLink(row)?.batchId || "NAv",
+    value: row => resolveTrnOriginLink(row)?.label || "NAv",
     sortValue: row => {
-      const link = resolveTrnBgoLink(row);
-      return link ? link.batchId : null;
+      const link = resolveTrnOriginLink(row);
+      return link ? link.label : null;
     },
     render: row => {
-      const link = resolveTrnBgoLink(row);
+      const link = resolveTrnOriginLink(row);
       if (!link) return <>NAv</>;
+      const isIto = link.lane === "ITO";
       return (
         <button
           type="button"
-          style={styles.bgoBatchPill}
-          title={`Open ${link.kindLabel} Row${link.rowId ? ` (${link.rowId})` : ""} in ${link.batchId}`}
+          style={isIto ? styles.issuedToPill : styles.bgoBatchPill}
+          title={
+            isIto
+              ? `Open Issued to ${link.workerName} in ITO for TRN ${link.trnId}`
+              : `Open ${link.kindLabel} Row${link.rowId ? ` (${link.rowId})` : ""} in ${link.batchId}`
+          }
           onClick={() => navigate(link.href)}
         >
-          {link.batchId}
+          {link.label}
         </button>
       );
     },
