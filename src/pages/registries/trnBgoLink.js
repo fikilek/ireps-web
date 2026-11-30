@@ -68,7 +68,7 @@ export function resolveTrnItoLink(row = {}) {
     lane: "ITO",
     kind: "ITO",
     kindLabel: "ITO",
-    label: workerName,
+    label: trnId,
     workerUid,
     workerName,
     wardPcode,

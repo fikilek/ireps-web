@@ -166,7 +166,7 @@ test("7. BGO / ITO Link resolves ITO FWR link cleanly and enforces mutual exclus
     lane: "ITO",
     kind: "ITO",
     kindLabel: "ITO",
-    label: "Kaiser",
+    label: "TRN_MDCN_1796070000001_ELC_ZA5241006_42",
     workerUid: "u-kaiser",
     workerName: "Kaiser",
     wardPcode: "ZA5241006",

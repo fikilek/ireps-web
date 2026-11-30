@@ -1043,7 +1043,7 @@ export default function TrnsRegistryPage() {
       return (
         <button
           type="button"
-          style={isIto ? styles.issuedToPill : styles.bgoBatchPill}
+          style={styles.bgoBatchPill}
           title={
             isIto
               ? `Open Issued to ${link.workerName} in ITO for TRN ${link.trnId}`
