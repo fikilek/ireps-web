@@ -1071,7 +1071,7 @@ export default function ItoDashboardPage() {
           ) : null}
 
           <IrepsTable
-            title={`What ${worker.name} is carrying`}
+            title={`Issued to ${worker.name}`}
             columns={workerJobColumns}
             rows={workerJobs}
             rowKey={(row, index) => row.id || `job-${index}`}

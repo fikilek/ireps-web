@@ -889,4 +889,6 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.match(page, /<p style=\{styles\.eyebrow\}>Operations \/ Adhoc Workorders \(Individual\)<\/p>/);
   assert.match(page, /<h2 style=\{styles\.title\}>Individual Transaction Origination \(ITO\)<\/h2>/);
   assert.match(layout, /pathname === "\/operations\/ito"[\s\S]*return "Adhoc Workorders \(Individual\)"/);
+  assert.match(page, /title=\{`Issued to \$\{worker\.name\}`\}/);
+  assert.doesNotMatch(page, /is carrying/);
 });
