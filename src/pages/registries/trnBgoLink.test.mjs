@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { resolveTrnBgoLink, resolveTrnItoLink, resolveTrnOriginLink } from "./trnBgoLink.js";
+import {
+  TRN_ORIGIN_OPTIONS,
+  resolveTrnBgoLink,
+  resolveTrnItoLink,
+  resolveTrnOrigin,
+  resolveTrnOriginLink,
+} from "./trnBgoLink.js";
 import { extractTrnBgoFields } from "../../redux/trnBgoFields.js";
 import { enrichMdBgoRowQa, mdBgoRowTrnId } from "../operations/md-bgo/mdBgoRowQaModel.js";
 import { MD_BGO_ROW_DEFAULT_VISIBILITY } from "../operations/md-bgo/mdBgoRowsPresentation.js";
@@ -194,4 +200,58 @@ test("7. BGO / ITO Link resolves ITO FWR link cleanly and enforces mutual exclus
   assert.match(registryPage, /label: "BGO \/ ITO Link"/);
   assert.match(registryPage, /resolveTrnOriginLink\(row\)/);
   assert.match(registryPage, /Open Issued to \$\{link\.workerName\} in ITO for TRN \$\{link\.trnId\}/);
+});
+
+test("8. Origin column classifies ITO, TRN BGO, MD BGO, Field, and NAv accurately", async () => {
+  assert.deepEqual(
+    TRN_ORIGIN_OPTIONS.map((opt) => opt.value),
+    ["ITO", "TRN_BGO", "MD_BGO", "FIELD"],
+  );
+
+  // ITO with assigned worker & ITO without target both classify as ITO
+  assert.deepEqual(
+    resolveTrnOrigin({
+      trnId: "TRN_MDCN_1",
+      originChannel: "OFFICE",
+      assignmentTargets: [{ id: "u-kaiser", type: "USER", name: "Kaiser" }],
+    }),
+    { code: "ITO", label: "ITO" },
+  );
+  assert.deepEqual(
+    resolveTrnOrigin({ trnId: "TRN_MDCN_2", originChannel: "OFFICE" }),
+    { code: "ITO", label: "ITO" },
+  );
+
+  // TRN BGO & MD BGO override originChannel === "OFFICE"
+  assert.deepEqual(
+    resolveTrnOrigin({
+      originChannel: "OFFICE",
+      bgoBatchId: "TRN_BGO_20261119_040410_ZA5241006_MDCN",
+      bgoKind: "TRN_BGO",
+    }),
+    { code: "TRN_BGO", label: "TRN BGO" },
+  );
+  assert.deepEqual(
+    resolveTrnOrigin({
+      originChannel: "OFFICE",
+      bgoBatchId: "MD_BGO_20261109_194642_ZA5241006_MDIS",
+      bgoKind: "MD_BGO",
+    }),
+    { code: "MD_BGO", label: "MD BGO" },
+  );
+
+  // Field and missing channel
+  assert.deepEqual(resolveTrnOrigin({ originChannel: "FIELD" }), {
+    code: "FIELD",
+    label: "Field",
+  });
+  assert.deepEqual(resolveTrnOrigin({}), { code: "NAv", label: "NAv" });
+
+  const registryPage = await readFile(new URL("./TrnsRegistryPage.jsx", import.meta.url), "utf8");
+  assert.match(registryPage, /key: "originLane",\s*label: "Origin",\s*filter: "select"/);
+  assert.match(registryPage, /matchesSelect\(resolveTrnOrigin\(row\)\.code, filters\.originLane\)/);
+  assert.ok(
+    registryPage.indexOf('key: "originLane"') < registryPage.indexOf('key: "bgoBatch"'),
+    "Origin column must immediately precede BGO / ITO Link",
+  );
 });

@@ -77,6 +77,33 @@ export function resolveTrnItoLink(row = {}) {
   };
 }
 
+export const TRN_ORIGIN_OPTIONS = [
+  { value: "ITO", label: "ITO" },
+  { value: "TRN_BGO", label: "TRN BGO" },
+  { value: "MD_BGO", label: "MD BGO" },
+  { value: "FIELD", label: "Field" },
+];
+
+export function resolveTrnOrigin(row = {}) {
+  const bgo = resolveTrnBgoLink(row);
+  if (bgo) {
+    return bgo.kind === "MD_BGO"
+      ? { code: "MD_BGO", label: "MD BGO" }
+      : { code: "TRN_BGO", label: "TRN BGO" };
+  }
+
+  const channel = clean(row.originChannel).toUpperCase();
+  if (channel === "MD_BGO" || channel === "BMD") {
+    return { code: "MD_BGO", label: "MD BGO" };
+  }
+  if (channel === "TRN_BGO" || channel === "BGO_TRN") {
+    return { code: "TRN_BGO", label: "TRN BGO" };
+  }
+  if (channel === "OFFICE") return { code: "ITO", label: "ITO" };
+  if (channel === "FIELD") return { code: "FIELD", label: "Field" };
+  return { code: "NAv", label: "NAv" };
+}
+
 export function resolveTrnOriginLink(row = {}) {
   const bgo = resolveTrnBgoLink(row);
   if (bgo) {

@@ -23,7 +23,11 @@ import {
   normalizeTargetType,
   resolveTargetMembers,
 } from "./trnIssuedTo.js";
-import { resolveTrnOriginLink } from "./trnBgoLink.js";
+import {
+  TRN_ORIGIN_OPTIONS,
+  resolveTrnOrigin,
+  resolveTrnOriginLink,
+} from "./trnBgoLink.js";
 import BoundaryMapModal from "./components/BoundaryMapModal";
 import MeterDeepDetailsModal from "./components/MeterDeepDetailsModal";
 import TrnMediaGalleryModal from "./components/TrnMediaGalleryModal";
@@ -116,6 +120,7 @@ const EMPTY_TRN_FILTERS = {
   normalisation: "",
   createdByUser: "",
   issuedTo: "",
+  originLane: "ALL",
   bgoBatch: "",
   updatedByUser: "",
   completedByUser: "",
@@ -537,6 +542,7 @@ export default function TrnsRegistryPage() {
       if (!matchesDateFilter(row.lastUpdatedAt, updatedAtFilter)) return false;
       if (!matchesSelect(qaLifecycleStatus(row), filters.qaState)) return false;
       if (!matchesSelect(row.premisePropertyType, filters.premisePropertyType)) return false;
+      if (!matchesSelect(resolveTrnOrigin(row).code, filters.originLane)) return false;
       const mediaFilterIsEmpty = filters.mediaCount === "";
       const mediaFilterValue = Number(filters.mediaCount);
       const mediaMatches = mediaFilterIsEmpty || Number.isFinite(mediaFilterValue) && Number(row.mediaCount) === mediaFilterValue;
@@ -610,6 +616,10 @@ export default function TrnsRegistryPage() {
       { header: "Field Comment Photo", value: row => fieldCommentMediaUrls(row.fieldComments?.photos) },
       { header: "Field Comment Voice Clip", value: row => fieldCommentMediaUrls(row.fieldComments?.voiceClips) },
       { header: "Field Comment Video", value: row => fieldCommentMediaUrls(row.fieldComments?.videos) },
+      {
+        header: "Origin",
+        value: (row) => resolveTrnOrigin(row).label,
+      },
       {
         header: "BGO / ITO Link",
         value: (row) => resolveTrnOriginLink(row)?.label || "NAv",
@@ -1026,6 +1036,20 @@ export default function TrnsRegistryPage() {
         </div>
       </div>;
     },
+  }, {
+    key: "originLane",
+    label: "Origin",
+    filter: "select",
+    filterAllValue: "ALL",
+    sortable: true,
+    filterOptions: TRN_ORIGIN_OPTIONS,
+    value: row => resolveTrnOrigin(row).label,
+    sortValue: row => {
+      const label = resolveTrnOrigin(row).label;
+      return isMissingSortValue(label) ? null : label;
+    },
+    render: row => <>{resolveTrnOrigin(row).label}</>,
+    sortEmptyLast: true,
   }, {
     key: "bgoBatch",
     label: "BGO / ITO Link",
