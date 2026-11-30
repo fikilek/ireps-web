@@ -891,4 +891,16 @@ test("ITO All view: buildAllTrnRows formats all non-deleted TRNs latest-first an
   assert.match(layout, /pathname === "\/operations\/ito"[\s\S]*return "Adhoc Workorders \(Individual\)"/);
   assert.match(page, /title=\{`Issued to \$\{worker\.name\}`\}/);
   assert.doesNotMatch(page, /is carrying/);
+
+  // Bidirectional link: TRN ID column in both All and Issued to {worker}, plus inbound URL deep-link filtering
+  assert.match(page, /function buildTrnIdColumn\(navigate\)/);
+  assert.match(page, /key: "id",\s*label: "TRN ID"/);
+  assert.match(page, /navigate\(`\/registries\/trns\?trnId=\$\{encodeURIComponent\(row\.id\)\}`\)/);
+  const allColsBlock = page.slice(page.indexOf("const allColumns = useMemo"), page.indexOf("const waitingColumns = useMemo"));
+  const workerColsBlock = page.slice(page.indexOf("const workerJobColumns = useMemo"), page.indexOf("const deletedColumns = useMemo"));
+  assert.match(allColsBlock, /buildTrnIdColumn\(navigate\)/);
+  assert.match(workerColsBlock, /buildTrnIdColumn\(navigate\)/);
+  assert.match(page, /useSearchParams/);
+  assert.match(page, /requestedTrnId/);
+  assert.match(page, /clearFocusedTrn/);
 });

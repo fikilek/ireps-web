@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveTrnBgoLink } from "./trnBgoLink.js";
+import { readFile } from "node:fs/promises";
+import { resolveTrnBgoLink, resolveTrnItoLink, resolveTrnOriginLink } from "./trnBgoLink.js";
 import { extractTrnBgoFields } from "../../redux/trnBgoFields.js";
 import { enrichMdBgoRowQa, mdBgoRowTrnId } from "../operations/md-bgo/mdBgoRowQaModel.js";
 import { MD_BGO_ROW_DEFAULT_VISIBILITY } from "../operations/md-bgo/mdBgoRowsPresentation.js";
@@ -151,4 +152,46 @@ test("6. Reverse navigation & AST identity: MD BGO preserves originating-TRN sem
   });
   assert.equal(ready[0].trnId, "TRN_MDIS_1794423090078_ELC_ZA5241006_3703");
   assert.equal(ready[1].trnId, "TRN_MDIS_ORIGINATING");
+});
+
+test("7. BGO / ITO Link resolves ITO FWR link cleanly and enforces mutual exclusion with BGO", async () => {
+  const itoRow = {
+    trnId: "TRN_MDCN_1796070000001_ELC_ZA5241006_42",
+    originChannel: "OFFICE",
+    wardPcode: "ZA5241006",
+    assignmentTargets: [{ id: "u-kaiser", type: "USER", name: "Kaiser" }],
+  };
+  const itoLink = resolveTrnItoLink(itoRow);
+  assert.deepEqual(itoLink, {
+    lane: "ITO",
+    kind: "ITO",
+    kindLabel: "ITO",
+    label: "Kaiser",
+    workerUid: "u-kaiser",
+    workerName: "Kaiser",
+    wardPcode: "ZA5241006",
+    trnId: "TRN_MDCN_1796070000001_ELC_ZA5241006_42",
+    href: "/operations/ito?workerUid=u-kaiser&workerName=Kaiser&trnId=TRN_MDCN_1796070000001_ELC_ZA5241006_42&wardPcode=ZA5241006",
+  });
+  assert.deepEqual(resolveTrnOriginLink(itoRow), itoLink);
+
+  // Mutual exclusion: a BGO batch TRN never becomes an ITO link even with a USER target.
+  const bgoRow = {
+    ...itoRow,
+    bgoBatchId: "TRN_BGO_20261119_040410_ZA5241006_MDCN",
+    bgoRowId: "TRN_BGO_20261119_040410_ZA5241006_MDCN_R000002",
+    bgoKind: "TRN_BGO",
+  };
+  assert.equal(resolveTrnItoLink(bgoRow), null);
+  assert.equal(resolveTrnOriginLink(bgoRow).lane, "BGO");
+  assert.equal(resolveTrnOriginLink(bgoRow).label, "TRN_BGO_20261119_040410_ZA5241006_MDCN");
+
+  // Field TRNs and unheld office TRNs return null.
+  assert.equal(resolveTrnOriginLink({ ...itoRow, originChannel: "FIELD" }), null);
+  assert.equal(resolveTrnOriginLink({ trnId: "TRN_1", originChannel: "OFFICE", assignmentTargets: [] }), null);
+
+  const registryPage = await readFile(new URL("./TrnsRegistryPage.jsx", import.meta.url), "utf8");
+  assert.match(registryPage, /label: "BGO \/ ITO Link"/);
+  assert.match(registryPage, /resolveTrnOriginLink\(row\)/);
+  assert.match(registryPage, /Open Issued to \$\{link\.workerName\} in ITO for TRN \$\{link\.trnId\}/);
 });
