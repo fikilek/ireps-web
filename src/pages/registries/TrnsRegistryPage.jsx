@@ -37,6 +37,13 @@ import FieldCommentIcon from "./components/FieldCommentIcon";
 import { fieldCommentMediaUrls } from "../../utils/fieldComments.js";
 import TrnQaModal from "./components/TrnQaModal";
 import TrnQaNotifications from "./components/TrnQaNotifications";
+import TrnRegistryKpis from "./components/TrnRegistryKpis";
+import {
+  KPI_SCOPES,
+  getTrnRegistryScopeRows,
+  matchesTrnKpiFilter,
+  summariseTrnRegistryKpis,
+} from "./trnRegistryKpis.js";
 import { qaDate } from "../../utils/qaDisplay.js";
 import {
   getTrnUpdatedByUser,
@@ -518,6 +525,9 @@ export default function TrnsRegistryPage() {
   const [selectedCommentsTrnId, setSelectedCommentsTrnId] = useState(null);
   const [selectedReportTrnId, setSelectedReportTrnId] = useState(null);
   const [selectedBoundary, setSelectedBoundary] = useState(null);
+  const [kpiScope, setKpiScope] = useState(KPI_SCOPES.SUBMITTED);
+  const [kpiFilter, setKpiFilter] = useState(null);
+  const [showKpiBreakdown, setShowKpiBreakdown] = useState(false);
 
   const {
     data: trnRows = [],
@@ -525,6 +535,44 @@ export default function TrnsRegistryPage() {
     isFetching,
     error,
   } = useGetRegistryTrnsByLmPcodeQuery(activeLmPcode || skipToken);
+
+  const kpis = useMemo(
+    () =>
+      summariseTrnRegistryKpis(trnRows, {
+        qaLifecycleStatus,
+        resolveOriginCode: (row) => resolveTrnOrigin(row).code,
+      }),
+    [trnRows],
+  );
+
+  const scopedTrnRows = useMemo(
+    () => getTrnRegistryScopeRows(trnRows, kpiScope, requestedTrnId),
+    [trnRows, kpiScope, requestedTrnId],
+  );
+
+  const handleSelectKpiScope = useCallback((nextScope) => {
+    setKpiScope(nextScope);
+    setKpiFilter(null);
+  }, []);
+
+  const handleToggleKpiFilter = useCallback((nextScope, nextFilter) => {
+    setKpiScope(nextScope);
+    setKpiFilter((current) => {
+      if (
+        current &&
+        current.kind === nextFilter.kind &&
+        current.value === nextFilter.value
+      ) {
+        return null;
+      }
+      return nextFilter;
+    });
+  }, []);
+
+  const clearKpiFilters = useCallback(() => {
+    setKpiScope(KPI_SCOPES.SUBMITTED);
+    setKpiFilter(null);
+  }, []);
 
   const filterRegistryRows = useCallback((rows, tableFilters) => {
     const filters = {
@@ -536,7 +584,18 @@ export default function TrnsRegistryPage() {
     }
     const updatedAtFilter = tableFilters.lastUpdatedAt || EMPTY_DATETIME_FILTER;
     return rows.filter(row => {
-      if (!isSubmittedRegistryTrn(row) && !(requestedTrnId && row.trnId === requestedTrnId && includesText(row.trnId, filters.trnId))) {
+      if (!isSubmittedRegistryTrn(row) && kpiScope === KPI_SCOPES.SUBMITTED && !(requestedTrnId && row.trnId === requestedTrnId && includesText(row.trnId, filters.trnId))) {
+        return false;
+      }
+      if (kpiScope === KPI_SCOPES.UNSUBMITTED && isSubmittedRegistryTrn(row)) {
+        return false;
+      }
+      if (
+        !matchesTrnKpiFilter(row, kpiFilter, {
+          qaLifecycleStatus,
+          resolveOriginCode: (r) => resolveTrnOrigin(r).code,
+        })
+      ) {
         return false;
       }
       if (!matchesDateFilter(row.lastUpdatedAt, updatedAtFilter)) return false;
@@ -548,36 +607,12 @@ export default function TrnsRegistryPage() {
       const mediaMatches = mediaFilterIsEmpty || Number.isFinite(mediaFilterValue) && Number(row.mediaCount) === mediaFilterValue;
       return includesText(row.trnId, filters.trnId) && includesText(row.meterNo, filters.meterNo) && includesText(row.premiseAddress, filters.premiseAddress) && includesText(row.unitName, filters.unitName) && includesText(row.unitNo, filters.unitNo) && includesText(row.erfNo, filters.erfNo) && includesText(row.wardNo, filters.wardNo) && mediaMatches && matchesSelect(row.trnType, filters.trnType) && matchesSelect(row.hasAccess, filters.hasAccess) && includesText(row.accessReason, filters.accessReason) && matchesSelect(row.meterType, filters.meterType) && matchesSelect(row.astState, filters.astState) && includesText(row.anomaly, filters.anomaly) && includesText(row.anomalyDetail, filters.anomalyDetail) && includesText(row.normalisation, filters.normalisation) && includesText(row.createdByUser, filters.createdByUser) && includesText(formatIssuedToText(row.assignmentTargets), filters.issuedTo) && includesText(resolveTrnOriginLink(row)?.label || "NAv", filters.bgoBatch) && (includesText(getTrnUpdatedByUser(row), filters.updatedByUser || filters.completedByUser) || includesText(row.completedByUser, filters.updatedByUser || filters.completedByUser));
     });
-  }, [requestedTrnId]);
+  }, [requestedTrnId, kpiScope, kpiFilter]);
 
-  const filteredTrnRows = useMemo(() => filterRegistryRows(trnRows, filters), [trnRows, filters, filterRegistryRows]);
-
-  const totals = useMemo(() => {
-    return filteredTrnRows.reduce(
-      (accumulator, row) => {
-        if (String(row.hasAccess).toUpperCase() === "YES")
-          accumulator.hasAccess += 1;
-        if (String(row.hasAccess).toUpperCase() === "NO")
-          accumulator.noAccess += 1;
-        if (String(row.meterType).toUpperCase() === "ELECTRICITY")
-          accumulator.electricity += 1;
-        if (String(row.meterType).toUpperCase() === "WATER")
-          accumulator.water += 1;
-        if (String(row.workflowState).toUpperCase() === "COMPLETED")
-          accumulator.completed += 1;
-        accumulator.media += Number(row.mediaCount) || 0;
-        return accumulator;
-      },
-      {
-        hasAccess: 0,
-        noAccess: 0,
-        electricity: 0,
-        water: 0,
-        completed: 0,
-        media: 0,
-      },
-    );
-  }, [filteredTrnRows]);
+  const filteredTrnRows = useMemo(
+    () => filterRegistryRows(scopedTrnRows, filters),
+    [scopedTrnRows, filters, filterRegistryRows],
+  );
 
   const quickDownloadColumns = useMemo(
     () => [
@@ -1300,45 +1335,21 @@ export default function TrnsRegistryPage() {
           </strong>
           <span>
             {formatNumber(filteredTrnRows.length)} of{" "}
-            {formatNumber(trnRows.length)} TRNs
+            {formatNumber(scopedTrnRows.length)} TRNs
           </span>
         </div>
       </section>
 
-      <section className="dashboard-grid">
-        <div className="stat-card">
-          <span>TRNs</span>
-          <strong>{formatNumber(trnRows.length)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Filtered Rows</span>
-          <strong>{formatNumber(filteredTrnRows.length)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Has Access</span>
-          <strong>{formatNumber(totals.hasAccess)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>No Access</span>
-          <strong>{formatNumber(totals.noAccess)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Electricity</span>
-          <strong>{formatNumber(totals.electricity)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Water</span>
-          <strong>{formatNumber(totals.water)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Completed</span>
-          <strong>{formatNumber(totals.completed)}</strong>
-        </div>
-        <div className="stat-card">
-          <span>Media Files</span>
-          <strong>{formatNumber(totals.media)}</strong>
-        </div>
-      </section>
+      <TrnRegistryKpis
+        kpis={kpis}
+        workbaseName={activeWorkbaseName}
+        scope={kpiScope}
+        kpiFilter={kpiFilter}
+        showBreakdown={showKpiBreakdown}
+        onToggleBreakdown={() => setShowKpiBreakdown((current) => !current)}
+        onSelectScope={handleSelectKpiScope}
+        onToggleFilter={handleToggleKpiFilter}
+      />
 
       <section className="table-panel">
         {!activeLmPcode ? (
@@ -1388,12 +1399,14 @@ export default function TrnsRegistryPage() {
                 stickyColumnKey="meterNo"
                 topScrollbar
                 maxHeight="68vh"
-                rows={trnRows}
+                rows={scopedTrnRows}
                 columns={registryColumns}
                 rowKey={row => row.trnId}
                 rowStyle={registryRowStyle}
                 filters={filters}
                 onFiltersChange={setFilters}
+                extraFiltersActive={kpiScope !== KPI_SCOPES.SUBMITTED || Boolean(kpiFilter)}
+                onClearFilters={clearKpiFilters}
                 filteredRows={filteredTrnRows}
                 filterRows={filterRegistryRows}
                 defaultSort={DEFAULT_SORT}
