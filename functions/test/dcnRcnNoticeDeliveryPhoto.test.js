@@ -62,6 +62,11 @@ function baseDcn({
 
 function baseRcn({
   hasAccess = "yes",
+  anomalies = {
+    anomaly: "Meter Ok",
+    anomalyDetail: "Operationally Ok",
+    otherAnomalies: [],
+  },
   media = [
     photo("reconnectionEvidence"),
     photo("reconnectionNoticeDeliveryPhoto"),
@@ -89,6 +94,9 @@ function baseRcn({
         text: "Reconnect meter",
         reason: { code: "CLIENT_INSTRUCTION", words: "Client instruction" },
       },
+    },
+    ast: {
+      anomalies,
     },
     reconnection: {
       supplyReconnected: { answer: "yes" },
@@ -171,9 +179,12 @@ test("RCN No Access does not require reconnectionNoticeDeliveryPhoto", () => {
   assert.equal(result.nextAstState, "DISCONNECTED");
 });
 
-test("Historical DCN and RCN records without notice delivery photo remain QA-amendable", () => {
+test("Historical DCN and RCN records without notice delivery photo or anomaly remain QA-amendable", () => {
   const historicalDcn = baseDcn({ media: [photo("disconnectionLevelEvidence")] });
-  const historicalRcn = baseRcn({ media: [photo("reconnectionEvidence")] });
+  const historicalRcn = baseRcn({
+    anomalies: {},
+    media: [photo("reconnectionEvidence")],
+  });
 
   assert.equal(
     checkAmendedForm(historicalDcn, meter("CONNECTED")).ok,
@@ -183,4 +194,45 @@ test("Historical DCN and RCN records without notice delivery photo remain QA-ame
     checkAmendedForm(historicalRcn, meter("DISCONNECTED")).ok,
     true,
   );
+});
+
+test("RCN completed submission requires Meter Anomaly and updates ast.anomalies via astPatch", () => {
+  const missingAnomaly = validateMeterReconnection({
+    data: baseRcn({ anomalies: {} }),
+    astDoc: meter("DISCONNECTED"),
+  });
+  assert.equal(missingAnomaly.ok, false);
+  assert.equal(missingAnomaly.code, "RECONNECTION_ANOMALY_REQUIRED");
+
+  const missingDetail = validateMeterReconnection({
+    data: baseRcn({ anomalies: { anomaly: "Meter Ok", anomalyDetail: "" } }),
+    astDoc: meter("DISCONNECTED"),
+  });
+  assert.equal(missingDetail.ok, false);
+  assert.equal(missingDetail.code, "RECONNECTION_ANOMALY_DETAIL_REQUIRED");
+
+  const needsPhoto = validateMeterReconnection({
+    data: baseRcn({
+      anomalies: {
+        anomaly: "Meter Faulty",
+        anomalyDetail: "Meter Damaged",
+        otherAnomalies: [],
+      },
+    }),
+    astDoc: meter("DISCONNECTED"),
+  });
+  assert.equal(needsPhoto.ok, false);
+  assert.equal(needsPhoto.code, "MISSING_RECONNECTION_ANOMALY_PHOTO");
+
+  const validOk = validateMeterReconnection({
+    data: baseRcn(),
+    astDoc: meter("DISCONNECTED"),
+  });
+  assert.equal(validOk.ok, true, validOk.message);
+  assert.equal(validOk.astDataChanged, true);
+  assert.deepEqual(validOk.astPatch, {
+    "ast.anomalies.anomaly": "Meter Ok",
+    "ast.anomalies.anomalyDetail": "Operationally Ok",
+    "ast.anomalies.otherAnomalies": [],
+  });
 });
