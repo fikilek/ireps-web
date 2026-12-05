@@ -97,7 +97,13 @@ export function checkAmendedForm(trn, meter = {}) {
   }
   const reference = { ...meter, meterType: trn.meterType || meter.meterType, ast: trn.ast, status: { state: referenceStates[type] } };
   const actor = fieldSubmitter(trn);
-  const result = validators[type]({ data: trn, astDoc: reference, actorUid: actor.uid, actorName: actor.name });
+  const result = validators[type]({
+    data: trn,
+    astDoc: reference,
+    actorUid: actor.uid,
+    actorName: actor.name,
+    requireNoticeDeliveryPhoto: false,
+  });
   if (!result.ok) throw new HttpsError("invalid-argument", result.message || "The amended form is incomplete.");
   return result;
 }

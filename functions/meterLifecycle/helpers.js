@@ -104,12 +104,14 @@ export const DISCONNECTION_LEVELS = {
 export const DISCONNECTION_MEDIA_TAGS = {
   levelEvidence: "disconnectionLevelEvidence",
   previousDraftLevelEvidence: "levelEvidence",
+  noticeDeliveryPhoto: "disconnectionNoticeDeliveryPhoto",
 
   noAccessPhoto: "noAccessPhoto",
 };
 
 export const RECONNECTION_MEDIA_TAGS = {
   reconnectionEvidence: "reconnectionEvidence",
+  noticeDeliveryPhoto: "reconnectionNoticeDeliveryPhoto",
   noAccessPhoto: "noAccessPhoto",
 };
 
@@ -2851,7 +2853,11 @@ export function sanitizeMeterReconnection(
   };
 }
 
-export function validateMeterDisconnection({ data, astDoc }) {
+export function validateMeterDisconnection({
+  data,
+  astDoc,
+  requireNoticeDeliveryPhoto = true,
+}) {
   const currentState = getAstCurrentState(astDoc);
   const meterType = getAstMeterType(astDoc, data);
   const isPrepaidMeter = isPrepaidAstMeter(astDoc, data);
@@ -2985,6 +2991,19 @@ export function validateMeterDisconnection({ data, astDoc }) {
     };
   }
 
+  if (
+    requireNoticeDeliveryPhoto &&
+    !hasMediaTag(data?.media, DISCONNECTION_MEDIA_TAGS.noticeDeliveryPhoto, {
+      requireUrl: true,
+    })
+  ) {
+    return {
+      ok: false,
+      code: "MISSING_DISCONNECTION_NOTICE_DELIVERY_PHOTO",
+      message: "Disconnection Notice Delivery Photo is required",
+    };
+  }
+
 
   return {
     ok: true,
@@ -3007,7 +3026,11 @@ export function validateMeterDisconnection({ data, astDoc }) {
   };
 }
 
-export function validateMeterReconnection({ data, astDoc }) {
+export function validateMeterReconnection({
+  data,
+  astDoc,
+  requireNoticeDeliveryPhoto = true,
+}) {
   const currentState = getAstCurrentState(astDoc);
   const meterType = getAstMeterType(astDoc, data);
   const isPrepaidMeter = isPrepaidAstMeter(astDoc, data);
@@ -3115,6 +3138,19 @@ export function validateMeterReconnection({ data, astDoc }) {
       ok: false,
       code: "MISSING_RECONNECTION_EVIDENCE",
       message: "Reconnection evidence media is required",
+    };
+  }
+
+  if (
+    requireNoticeDeliveryPhoto &&
+    !hasMediaTag(data?.media, RECONNECTION_MEDIA_TAGS.noticeDeliveryPhoto, {
+      requireUrl: true,
+    })
+  ) {
+    return {
+      ok: false,
+      code: "MISSING_RECONNECTION_NOTICE_DELIVERY_PHOTO",
+      message: "Reconnection Notice Delivery Photo is required",
     };
   }
 
