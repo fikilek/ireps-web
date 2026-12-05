@@ -23,7 +23,10 @@ function disconnection({ origin, instructionText = "Illegal Connection" } = {}) 
     accessData: { access: { hasAccess: "yes" } },
     assignment: { instruction: { code: "METER_DISCONNECTION", text: instructionText } },
     disconnection: { level: { code: "LEVEL_1_CB_ONLY", label: "Level 1 - Flip circuit breaker only" } },
-    media: [photo("disconnectionLevelEvidence")],
+    media: [
+      photo("disconnectionLevelEvidence"),
+      photo("disconnectionNoticeDeliveryPhoto"),
+    ],
   };
 }
 
