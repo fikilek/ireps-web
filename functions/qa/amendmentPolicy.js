@@ -103,6 +103,7 @@ export function checkAmendedForm(trn, meter = {}) {
     actorUid: actor.uid,
     actorName: actor.name,
     requireNoticeDeliveryPhoto: false,
+    requireAnomaly: false,
   });
   if (!result.ok) throw new HttpsError("invalid-argument", result.message || "The amended form is incomplete.");
   return result;

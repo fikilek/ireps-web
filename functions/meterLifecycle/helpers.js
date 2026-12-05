@@ -112,6 +112,7 @@ export const DISCONNECTION_MEDIA_TAGS = {
 export const RECONNECTION_MEDIA_TAGS = {
   reconnectionEvidence: "reconnectionEvidence",
   noticeDeliveryPhoto: "reconnectionNoticeDeliveryPhoto",
+  anomalyPhoto: "anomalyPhoto",
   noAccessPhoto: "noAccessPhoto",
 };
 
@@ -3030,6 +3031,7 @@ export function validateMeterReconnection({
   data,
   astDoc,
   requireNoticeDeliveryPhoto = true,
+  requireAnomaly = true,
 }) {
   const currentState = getAstCurrentState(astDoc);
   const meterType = getAstMeterType(astDoc, data);
@@ -3154,6 +3156,64 @@ export function validateMeterReconnection({
     };
   }
 
+  const capturedAnomalies = data?.ast?.anomalies || {};
+  const anomaly = String(capturedAnomalies?.anomaly || "").trim();
+  const anomalyDetail = String(capturedAnomalies?.anomalyDetail || "").trim();
+  const otherAnomalies = Array.isArray(capturedAnomalies?.otherAnomalies)
+    ? capturedAnomalies.otherAnomalies.map((a) => String(a))
+    : [];
+
+  if (requireAnomaly) {
+    if (!anomaly) {
+      return {
+        ok: false,
+        code: "RECONNECTION_ANOMALY_REQUIRED",
+        message: "Meter Anomaly is required",
+      };
+    }
+
+    if (!anomalyDetail) {
+      return {
+        ok: false,
+        code: "RECONNECTION_ANOMALY_DETAIL_REQUIRED",
+        message: "Anomaly Detail is required",
+      };
+    }
+
+    const otherAnomaliesError = validateOtherAnomalies(otherAnomalies);
+    if (otherAnomaliesError) {
+      return {
+        ok: false,
+        code: otherAnomaliesError.code,
+        message: otherAnomaliesError.message,
+      };
+    }
+
+    if (
+      anomalyPhotoRequired(anomaly, anomalyDetail) &&
+      !hasMediaTag(data?.media, RECONNECTION_MEDIA_TAGS.anomalyPhoto, {
+        requireUrl: true,
+      })
+    ) {
+      return {
+        ok: false,
+        code: "MISSING_RECONNECTION_ANOMALY_PHOTO",
+        message: "Anomaly photo is required",
+      };
+    }
+  }
+
+  const astPatch = {};
+  if (anomaly) {
+    astPatch["ast.anomalies.anomaly"] = anomaly;
+    if (anomalyDetail) {
+      astPatch["ast.anomalies.anomalyDetail"] = anomalyDetail;
+    }
+    if (Array.isArray(capturedAnomalies?.otherAnomalies)) {
+      astPatch["ast.anomalies.otherAnomalies"] = otherAnomalies;
+    }
+  }
+
   return {
     ok: true,
     currentState,
@@ -3165,9 +3225,9 @@ export function validateMeterReconnection({
       success: true,
     },
     nextAstState: "CONNECTED",
-    astPatch: {},
+    astPatch,
     astStatusChanged: currentState !== "CONNECTED",
-    astDataChanged: false,
+    astDataChanged: Object.keys(astPatch).length > 0,
   };
 }
 
