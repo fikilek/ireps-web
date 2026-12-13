@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { acceptEnquiry, EnquiryReplayConflict } from "../talkToUs/acceptEnquiry.js";
+import { InvalidEnquiry, validateEnquiry } from "../talkToUs/validateEnquiry.js";
+
+const fields = {
+  reasonCode: "feedback", name: " Example ", surname: "Visitor",
+  organisation: "Example Municipality", email: "visitor@example.org",
+};
+const submissionKey = "83b61b73-77f4-4ced-a859-8d6adf29daae";
+
+function fixture(channels = ["email", "whatsapp", "inApp"]) {
+  let id = 0;
+  let queue = Promise.resolve();
+  const documents = new Map();
+  const db = {
+    collection(name) {
+      return {
+        doc(key = String(++id)) { return { path: `${name}/${key}`, id: key }; },
+        where() { return { recipients: true }; },
+      };
+    },
+    runTransaction(callback) {
+      const pending = queue.then(async () => {
+        const writes = new Map();
+        const answer = await callback({
+          async get(ref) {
+            if (ref.recipients) {
+              return { docs: channels.map(channel => ({ id: channel, data: () => ({ channel }) })) };
+            }
+            return { exists: documents.has(ref.path), data: () => documents.get(ref.path) };
+          },
+          create(ref, data) {
+            assert.equal(documents.has(ref.path) || writes.has(ref.path), false);
+            writes.set(ref.path, data);
+          },
+        });
+        for (const [path, data] of writes) documents.set(path, data);
+        return answer;
+      });
+      queue = pending.catch(() => {});
+      return pending;
+    },
+  };
+  return { db, documents };
+}
+
+test("validates the required form values and drops inactive Other", () => {
+  assert.deepEqual(validateEnquiry({ ...fields, otherReason: "Stale", voiceCallNumber: " " }), {
+    ...fields, name: "Example",
+  });
+  assert.throws(() => validateEnquiry({ ...fields, reasonCode: "other" }), InvalidEnquiry);
+  assert.equal(validateEnquiry({ ...fields, reasonCode: "other", otherReason: "a".repeat(200) }).otherReason.length, 200);
+  assert.throws(() => validateEnquiry({ ...fields, reasonCode: "other", otherReason: "a".repeat(201) }), InvalidEnquiry);
+  assert.equal(validateEnquiry({ ...fields, message: "a".repeat(2000) }).message.length, 2000);
+  assert.throws(() => validateEnquiry({ ...fields, message: "a".repeat(2001) }), InvalidEnquiry);
+  assert.throws(() => validateEnquiry({ ...fields, receivedAt: "forged" }), InvalidEnquiry);
+});
+
+test("concurrent retries create one receipt and one job for each approved channel", async () => {
+  const { db, documents } = fixture();
+  const args = { submissionKey, fields };
+  const submit = value => acceptEnquiry(db, () => "server-timestamp", value);
+  const [first, retry] = await Promise.all([submit(args), submit(args)]);
+  assert.equal(first.replayed, false);
+  assert.deepEqual(retry, { enquiryId: first.enquiryId, replayed: true });
+  assert.equal(documents.size, 5);
+  const enquiry = documents.get(`talk_to_us_enquiries/${first.enquiryId}`);
+  assert.equal(enquiry.receivedAt, "server-timestamp");
+  assert.deepEqual([...documents.values()].filter(value => value.channel).map(value => value.channel).sort(),
+    ["email", "inApp", "whatsapp"]);
+  await assert.rejects(submit({ ...args, fields: { ...fields, message: "Changed" } }), EnquiryReplayConflict);
+  assert.equal(documents.size, 5);
+});
+
+test("only a server-provided audio reference is persisted", async () => {
+  const { db, documents } = fixture();
+  const verifiedAudio = {
+    sha256: "asset-hash",
+    reference: { objectPath: "private/test", generation: "12", sizeBytes: 1358, durationMs: 452, contentType: "audio/webm" },
+  };
+  const args = { submissionKey, fields, verifiedAudio };
+  const receipt = await acceptEnquiry(db, () => "server-timestamp", args);
+  assert.deepEqual(documents.get(`talk_to_us_enquiries/${receipt.enquiryId}`).voiceClip, verifiedAudio.reference);
+  await assert.rejects(acceptEnquiry(db, () => "server-timestamp", {
+    ...args, verifiedAudio: { ...verifiedAudio, sha256: "other-audio" },
+  }), EnquiryReplayConflict);
+});
+
+test("incomplete delivery setup cannot acknowledge a new enquiry", async () => {
+  const { db, documents } = fixture(["email", "inApp"]);
+  await assert.rejects(acceptEnquiry(db, () => "server-timestamp", { submissionKey, fields }), /configuration is incomplete/);
+  assert.equal(documents.size, 0);
+});

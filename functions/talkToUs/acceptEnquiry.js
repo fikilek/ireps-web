@@ -1,0 +1,71 @@
+import { createHash } from "node:crypto";
+import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
+
+const SUBMISSION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu;
+const CHANNELS = new Set(["email", "whatsapp", "inApp"]);
+
+function digest(values) {
+  return createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
+
+export class EnquiryReplayConflict extends Error {
+  constructor() {
+    super("Start a new submission to send changed enquiry details.");
+    this.name = "EnquiryReplayConflict";
+  }
+}
+
+// The transport verifies the audio bytes and stages a private object before
+// calling this writer. No client-supplied path or duration reaches Firestore.
+export async function acceptEnquiry(db, serverTimestamp, {
+  submissionKey, fields, verifiedAudio, enquiryRef = db.collection("talk_to_us_enquiries").doc(),
+}) {
+  if (typeof submissionKey !== "string" || !SUBMISSION_ID.test(submissionKey)) {
+    throw new InvalidEnquiry({ form: "Invalid submission key." });
+  }
+
+  const enquiry = validateEnquiry(fields);
+  const voiceClip = verifiedAudio?.reference;
+  const fingerprint = digest([enquiry, verifiedAudio?.sha256 ?? null]);
+  const receiptRef = db.collection("talk_to_us_submission_receipts").doc(digest([submissionKey.toLowerCase()]));
+  const recipients = db.collection("talk_to_us_alert_recipients").where("enabled", "==", true);
+
+  return db.runTransaction(async transaction => {
+    const receipt = await transaction.get(receiptRef);
+    if (receipt.exists) {
+      const previous = receipt.data();
+      if (previous.fingerprint !== fingerprint) throw new EnquiryReplayConflict();
+      return { enquiryId: previous.enquiryId, replayed: true };
+    }
+
+    const configured = await transaction.get(recipients);
+    const targets = configured.docs.map(doc => ({ id: doc.id, channel: doc.data().channel }));
+    if ([...CHANNELS].some(channel => !targets.some(target => target.channel === channel))) {
+      throw new Error("TalkToUs delivery configuration is incomplete.");
+    }
+
+    transaction.create(enquiryRef, {
+      schemaVersion: "1.0.0",
+      receivedAt: serverTimestamp(),
+      ...enquiry,
+      ...(voiceClip ? { voiceClip } : {}),
+    });
+    transaction.create(receiptRef, {
+      fingerprint,
+      enquiryId: enquiryRef.id,
+      receivedAt: serverTimestamp(),
+    });
+    for (const target of targets) {
+      if (!CHANNELS.has(target.channel)) continue;
+      const jobId = digest([enquiryRef.id, target.channel, target.id]);
+      transaction.create(db.collection("talk_to_us_alert_outbox").doc(jobId), {
+        enquiryId: enquiryRef.id,
+        recipientId: target.id,
+        channel: target.channel,
+        status: "PENDING",
+        createdAt: serverTimestamp(),
+      });
+    }
+    return { enquiryId: enquiryRef.id, replayed: false };
+  });
+}
