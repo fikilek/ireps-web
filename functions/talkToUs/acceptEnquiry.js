@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 
 const SUBMISSION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu;
-const CHANNELS = new Set(["email", "whatsapp", "inApp"]);
+const CHANNELS = new Set(["email", "whatsapp", "inApp", "sms"]);
 
 function digest(values) {
   return createHash("sha256").update(JSON.stringify(values)).digest("hex");

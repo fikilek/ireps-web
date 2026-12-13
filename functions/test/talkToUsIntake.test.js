@@ -9,7 +9,7 @@ const fields = {
 };
 const submissionKey = "83b61b73-77f4-4ced-a859-8d6adf29daae";
 
-function fixture(channels = ["email", "whatsapp", "inApp"]) {
+function fixture(channels = ["email", "whatsapp", "inApp", "sms"]) {
   let id = 0;
   let queue = Promise.resolve();
   const documents = new Map();
@@ -64,13 +64,13 @@ test("concurrent retries create one receipt and one job for each approved channe
   const [first, retry] = await Promise.all([submit(args), submit(args)]);
   assert.equal(first.replayed, false);
   assert.deepEqual(retry, { enquiryId: first.enquiryId, replayed: true });
-  assert.equal(documents.size, 5);
+  assert.equal(documents.size, 6);
   const enquiry = documents.get(`talk_to_us_enquiries/${first.enquiryId}`);
   assert.equal(enquiry.receivedAt, "server-timestamp");
   assert.deepEqual([...documents.values()].filter(value => value.channel).map(value => value.channel).sort(),
-    ["email", "inApp", "whatsapp"]);
+    ["email", "inApp", "sms", "whatsapp"]);
   await assert.rejects(submit({ ...args, fields: { ...fields, message: "Changed" } }), EnquiryReplayConflict);
-  assert.equal(documents.size, 5);
+  assert.equal(documents.size, 6);
 });
 
 test("only a server-provided audio reference is persisted", async () => {

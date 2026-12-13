@@ -26,10 +26,11 @@ const talkToUsEndpoints = {
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
 };
 const talkToUsParams = ["TALK_TO_US_DEV_APP_CHECK_APP_ID", "TALK_TO_US_DEV_REGISTER_URL"];
+const smsToken = "TALK_TO_US_DEV_BULKSMS_TOKEN";
 const originalStack = {
   ...stack,
   endpoints: Object.fromEntries(Object.entries(stack.endpoints).filter(([name]) => !Object.hasOwn(talkToUsEndpoints, name))),
-  params: stack.params.filter(param => !talkToUsParams.includes(param.name)),
+  params: stack.params.filter(param => !talkToUsParams.includes(param.name) && param.name !== smsToken),
 };
 const memoryMb = { "256MiB": 256, "512MiB": 512, "1GiB": 1024 };
 const runtimeFields = new Set(["region", "availableMemoryMb", "cpu", "timeoutSeconds", "concurrency", "minInstances", "maxInstances"]);
@@ -61,7 +62,7 @@ test("trigger, security, secret, schedule and other non-runtime descriptors rema
   assert.deepEqual(withoutRuntime(originalStack), withoutRuntime(baseline));
 });
 
-test("TalkToUs adds only its four bounded DEV endpoints and two preview parameters", () => {
+test("TalkToUs adds only its four bounded DEV endpoints and its approved configuration", () => {
   for (const [name, { type, ...runtime }] of Object.entries(talkToUsEndpoints)) {
     const endpoint = stack.endpoints[name];
     assert.ok(endpoint?.[type], name);
@@ -70,7 +71,8 @@ test("TalkToUs adds only its four bounded DEV endpoints and two preview paramete
     for (const [key, value] of Object.entries(runtime)) assert.equal(endpoint[key], value, name + " " + key);
   }
   assert.equal(stack.endpoints.deliverTalkToUsDevAlert.eventTrigger.eventFilterPathPatterns.document, "talk_to_us_alert_outbox/{id}");
-  assert.deepEqual(stack.endpoints.deliverTalkToUsDevAlert.secretEnvironmentVariables, [{ key: "IREPS_REPORT_SMTP_PASSWORD" }]);
+  assert.deepEqual(stack.endpoints.deliverTalkToUsDevAlert.secretEnvironmentVariables, [{ key: "IREPS_REPORT_SMTP_PASSWORD" }, { key: smsToken }]);
+  assert.deepEqual(stack.params.find(param => param.name === smsToken), { name: smsToken, type: "secret", format: "json" });
   assert.deepEqual(stack.params.filter(param => talkToUsParams.includes(param.name)),
     talkToUsParams.map(name => ({ name, type: "string", default: "" })));
 });
