@@ -19,6 +19,18 @@ const result = spawnSync(process.execPath, [fileURLToPath(new URL("./support/run
 assert.equal(result.status, 0, result.stderr || result.error?.message);
 const discovered = JSON.parse(result.stdout);
 const { stack } = discovered;
+const talkToUsEndpoints = {
+  deliverTalkToUsDevAlert: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "eventTrigger" },
+  markTalkToUsDevAlertRead: { maxInstances: 10, concurrency: 80, timeoutSeconds: 60, type: "callableTrigger" },
+  openTalkToUsDevVoice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
+  submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
+};
+const talkToUsParams = ["TALK_TO_US_DEV_APP_CHECK_APP_ID", "TALK_TO_US_DEV_REGISTER_URL"];
+const originalStack = {
+  ...stack,
+  endpoints: Object.fromEntries(Object.entries(stack.endpoints).filter(([name]) => !Object.hasOwn(talkToUsEndpoints, name))),
+  params: stack.params.filter(param => !talkToUsParams.includes(param.name)),
+};
 const memoryMb = { "256MiB": 256, "512MiB": 512, "1GiB": 1024 };
 const runtimeFields = new Set(["region", "availableMemoryMb", "cpu", "timeoutSeconds", "concurrency", "minInstances", "maxInstances"]);
 const withoutRuntime = value => ({ ...value, endpoints: Object.fromEntries(Object.entries(value.endpoints).map(([name, endpoint]) => [name,
@@ -27,7 +39,7 @@ const withoutRuntime = value => ({ ...value, endpoints: Object.fromEntries(Objec
 
 test("real SDK discovery preserves exactly the approved 126 exports and excludes retained legacy", () => {
   assert.equal(Object.keys(expected).length, 126);
-  assert.deepEqual(Object.keys(stack.endpoints).sort(), Object.keys(expected).sort());
+  assert.deepEqual(Object.keys(originalStack.endpoints).sort(), Object.keys(expected).sort());
   assert.equal(stack.endpoints.recordTargetedBatchNoAccessCallable, undefined);
   assert.deepEqual(discovered.deniedEffectAttempts, []);
 });
@@ -46,7 +58,21 @@ test("all effective endpoint runtime descriptors match the owner-approved contra
 });
 
 test("trigger, security, secret, schedule and other non-runtime descriptors remain unchanged", () => {
-  assert.deepEqual(withoutRuntime(stack), withoutRuntime(baseline));
+  assert.deepEqual(withoutRuntime(originalStack), withoutRuntime(baseline));
+});
+
+test("TalkToUs adds only its four bounded DEV endpoints and two preview parameters", () => {
+  for (const [name, { type, ...runtime }] of Object.entries(talkToUsEndpoints)) {
+    const endpoint = stack.endpoints[name];
+    assert.ok(endpoint?.[type], name);
+    assert.deepEqual(endpoint.region, ["us-central1"]);
+    assert.equal(endpoint.minInstances, 0);
+    for (const [key, value] of Object.entries(runtime)) assert.equal(endpoint[key], value, name + " " + key);
+  }
+  assert.equal(stack.endpoints.deliverTalkToUsDevAlert.eventTrigger.eventFilterPathPatterns.document, "talk_to_us_alert_outbox/{id}");
+  assert.deepEqual(stack.endpoints.deliverTalkToUsDevAlert.secretEnvironmentVariables, [{ key: "IREPS_REPORT_SMTP_PASSWORD" }]);
+  assert.deepEqual(stack.params.filter(param => talkToUsParams.includes(param.name)),
+    talkToUsParams.map(name => ({ name, type: "string", default: "" })));
 });
 
 test("Batch Stats keeps its bounded high-memory single-request profile", () => {
@@ -55,7 +81,7 @@ test("Batch Stats keeps its bounded high-memory single-request profile", () => {
   assert.equal(actual.timeoutSeconds, 300);
   assert.equal(actual.concurrency, 1);
   assert.equal(actual.maxInstances, 5);
-  assert.equal(Object.values(stack.endpoints).filter(e => e.maxInstances === 10).length, 125);
+  assert.equal(Object.values(originalStack.endpoints).filter(e => e.maxInstances === 10).length, 125);
 });
 
 test("Node runtime remains the approved Node.js 22 engine", () => {

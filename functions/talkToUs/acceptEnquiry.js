@@ -15,19 +15,24 @@ export class EnquiryReplayConflict extends Error {
   }
 }
 
+export function verifySubmissionKey(value) {
+  if (typeof value !== "string" || !SUBMISSION_ID.test(value)) {
+    throw new InvalidEnquiry({ form: "Invalid submission key." });
+  }
+  return value.toLowerCase();
+}
+
 // The transport verifies the audio bytes and stages a private object before
 // calling this writer. No client-supplied path or duration reaches Firestore.
 export async function acceptEnquiry(db, serverTimestamp, {
   submissionKey, fields, verifiedAudio, enquiryRef = db.collection("talk_to_us_enquiries").doc(),
+  requiredChannels = CHANNELS,
 }) {
-  if (typeof submissionKey !== "string" || !SUBMISSION_ID.test(submissionKey)) {
-    throw new InvalidEnquiry({ form: "Invalid submission key." });
-  }
-
+  const key = verifySubmissionKey(submissionKey);
   const enquiry = validateEnquiry(fields);
   const voiceClip = verifiedAudio?.reference;
   const fingerprint = digest([enquiry, verifiedAudio?.sha256 ?? null]);
-  const receiptRef = db.collection("talk_to_us_submission_receipts").doc(digest([submissionKey.toLowerCase()]));
+  const receiptRef = db.collection("talk_to_us_submission_receipts").doc(digest([key]));
   const recipients = db.collection("talk_to_us_alert_recipients").where("enabled", "==", true);
 
   return db.runTransaction(async transaction => {
@@ -40,7 +45,7 @@ export async function acceptEnquiry(db, serverTimestamp, {
 
     const configured = await transaction.get(recipients);
     const targets = configured.docs.map(doc => ({ id: doc.id, channel: doc.data().channel }));
-    if ([...CHANNELS].some(channel => !targets.some(target => target.channel === channel))) {
+    if ([...requiredChannels].some(channel => !targets.some(target => target.channel === channel))) {
       throw new Error("TalkToUs delivery configuration is incomplete.");
     }
 

@@ -1,0 +1,99 @@
+import { getAppCheck } from "firebase-admin/app-check";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
+import { defineString } from "firebase-functions/params";
+import { onRequest } from "firebase-functions/v2/https";
+import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
+import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
+import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
+
+const allowedOrigin = "https://ireps-website--premises-review-5ghxhdzb.web.app";
+const devAppId = defineString("TALK_TO_US_DEV_APP_CHECK_APP_ID", { default: "" });
+const requiredChannels = ["email", "inApp"];
+const fields = new Set(["fields", "submissionKey", "voiceClip"]);
+const maxRequestBytes = MAX_CLIP_BYTES + 32 * 1024;
+
+async function readForm(request) {
+  const contentType = request.get("Content-Type") || "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data;") ||
+      !request.rawBody || request.rawBody.length > maxRequestBytes) {
+    throw new InvalidEnquiry({ form: "Invalid enquiry request." });
+  }
+  try {
+    const payload = await new Request("http://localhost", {
+      method: "POST", headers: { "Content-Type": contentType }, body: request.rawBody,
+    }).formData();
+    if ([...payload.keys()].some(name => !fields.has(name) || payload.getAll(name).length !== 1)) {
+      throw new Error("Unexpected form data");
+    }
+    const rawFields = payload.get("fields");
+    const submissionKey = payload.get("submissionKey");
+    const clip = payload.get("voiceClip");
+    if (typeof rawFields !== "string" || typeof submissionKey !== "string" || typeof clip === "string") {
+      throw new Error("Malformed form data");
+    }
+    return {
+      submissionKey: verifySubmissionKey(submissionKey), fields: validateEnquiry(JSON.parse(rawFields)),
+      audioBytes: clip ? Buffer.from(await clip.arrayBuffer()) : undefined,
+    };
+  } catch (error) {
+    if (error instanceof InvalidEnquiry) throw error;
+    throw new InvalidEnquiry({ form: "Invalid enquiry request." });
+  }
+}
+
+export const submitTalkToUsDev = onRequest({
+  cors: [allowedOrigin],
+  maxInstances: 2,
+  concurrency: 4,
+  timeoutSeconds: 45,
+}, async (request, response) => {
+  if (process.env.GCLOUD_PROJECT !== "ireps2" || !devAppId.value()) {
+    response.status(503).json({ error: "DEV intake is unavailable." });
+    return;
+  }
+  if (request.method !== "POST" || request.get("Origin") !== allowedOrigin) {
+    response.status(403).json({ error: "DEV intake is restricted to the website preview." });
+    return;
+  }
+
+  try {
+    const token = request.get("X-Firebase-AppCheck");
+    if (!token || (await getAppCheck().verifyToken(token)).appId !== devAppId.value()) throw new Error("app");
+  } catch {
+    response.status(403).json({ error: "The preview could not be verified." });
+    return;
+  }
+
+  const db = getFirestore();
+  const enquiryRef = db.collection("talk_to_us_enquiries").doc();
+  let bucket;
+  let verifiedAudio;
+  try {
+    const payload = await readForm(request);
+    if (payload.audioBytes) {
+      bucket = getStorage().bucket();
+      verifiedAudio = await stageVoiceClip(bucket, enquiryRef.id, payload.audioBytes);
+    }
+    const receipt = await acceptEnquiry(db, FieldValue.serverTimestamp, {
+      enquiryRef, submissionKey: payload.submissionKey, fields: payload.fields, verifiedAudio, requiredChannels,
+    });
+    if (receipt.replayed && verifiedAudio) {
+      const { objectPath, generation } = verifiedAudio.reference;
+      await bucket.file(objectPath, { generation }).delete({ ignoreNotFound: true }).catch(() => {});
+    }
+    response.status(receipt.replayed ? 200 : 201).json({ enquiryId: receipt.enquiryId });
+  } catch (error) {
+    if (error instanceof InvalidEnquiry) {
+      response.status(400).json({ fields: error.fields });
+    } else if (error instanceof EnquiryReplayConflict) {
+      if (verifiedAudio) {
+        const { objectPath, generation } = verifiedAudio.reference;
+        await bucket.file(objectPath, { generation }).delete({ ignoreNotFound: true }).catch(() => {});
+      }
+      response.status(409).json({ error: error.message });
+    } else {
+      response.status(503).json({ error: "Could not confirm the enquiry. Try again." });
+    }
+  }
+});

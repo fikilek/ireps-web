@@ -1,0 +1,46 @@
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { requireActiveRoles } from "../auth/authority.js";
+import { MAX_CLIP_BYTES } from "./voiceClip.js";
+
+async function requireDevSmars(uid) {
+  if (process.env.GCLOUD_PROJECT !== "ireps2") throw new HttpsError("unavailable", "DEV TalkToUs is unavailable.");
+  const db = getFirestore();
+  const actor = await requireActiveRoles(db, uid, ["SPU", "ADM"]);
+  if (actor.employment?.serviceProvider?.id !== "smarsId") {
+    throw new HttpsError("permission-denied", "Your account cannot access TalkToUs enquiries.");
+  }
+  return db;
+}
+
+export const openTalkToUsDevVoice = onCall({ maxInstances: 2, concurrency: 4 }, async request => {
+  const db = await requireDevSmars(request.auth?.uid);
+  const id = request.data?.enquiryId;
+  if (typeof id !== "string" || !/^[a-z0-9]{20}$/iu.test(id)) throw new HttpsError("invalid-argument", "Invalid enquiry reference.");
+  const enquiry = await db.collection("talk_to_us_enquiries").doc(id).get();
+  const clip = enquiry.data()?.voiceClip;
+  if (!clip || clip.objectPath !== `talk_to_us_enquiries/${id}/recording` ||
+      !/^\d+$/u.test(clip.generation) || !["audio/webm", "audio/mp4"].includes(clip.contentType) ||
+      !Number.isInteger(clip.sizeBytes) || clip.sizeBytes <= 0 || clip.sizeBytes > MAX_CLIP_BYTES) {
+    throw new HttpsError("not-found", "The voice clip is unavailable.");
+  }
+  const [bytes] = await getStorage().bucket().file(clip.objectPath, { generation: clip.generation })
+    .download();
+  if (bytes.length !== clip.sizeBytes) throw new HttpsError("data-loss", "The voice clip is unavailable.");
+  return { contentType: clip.contentType, data: bytes.toString("base64") };
+});
+
+export const markTalkToUsDevAlertRead = onCall(async request => {
+  const uid = request.auth?.uid;
+  const db = await requireDevSmars(uid);
+  const id = request.data?.id;
+  if (typeof id !== "string" || !/^[a-f0-9]{64}$/u.test(id)) throw new HttpsError("invalid-argument", "Invalid notification reference.");
+  const ref = db.collection("talk_to_us_notifications").doc(id);
+  await db.runTransaction(async tx => {
+    const alert = (await tx.get(ref)).data();
+    if (alert?.recipientUid !== uid) throw new HttpsError("not-found", "Notification unavailable.");
+    if (!alert.readAt) tx.update(ref, { readAt: FieldValue.serverTimestamp() });
+  });
+  return { ok: true };
+});

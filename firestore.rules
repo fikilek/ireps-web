@@ -118,6 +118,9 @@ service cloud.firestore {
     match /talk_to_us_enquiries/{id} {
       allow get, list: if smarsTalkToUsReader();
     }
+    match /talk_to_us_notifications/{id} {
+      allow get, list: if smarsTalkToUsReader() && resource.data.recipientUid == request.auth.uid;
+    }
     match /settings/{id} { allow read: if active(); allow write: if platform(); }
     match /notifications/{id} { allow read: if active(); allow write: if false; }
     // Explicit inventory of existing readers. New collections/subcollections

@@ -27,6 +27,7 @@ import TrnsRegistryPage from "../pages/registries/TrnsRegistryPage";
 import MreadRegistryPage from "../pages/registries/MreadRegistryPage";
 import AccountsRegistryPage from "../pages/registries/AccountsRegistryPage";
 import MreadStagingPage from "../pages/registries/MreadStagingPage";
+import TalkToUsDevPage from "../pages/registries/TalkToUsDevPage";
 
 import ReportsLandingPage from "../pages/reports/ReportsLandingPage";
 import GeneratedReportsPage from "../pages/reports/GeneratedReportsPage";
@@ -108,6 +109,15 @@ export default function AppRoutes() {
           }
         >
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
+
+          <Route
+            path="/talk-to-us"
+            element={
+              <RoleRoute allowedRoles={["SPU", "ADM"]}>
+                <TalkToUsDevPage />
+              </RoleRoute>
+            }
+          />
 
           <Route
             path="/dashboard"
