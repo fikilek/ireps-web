@@ -33,3 +33,14 @@ test("report results distinguish valid numbers and zero from absent or unusable 
   assert.equal(visitReportCount({ metricHeaders, metadata: { emptyReason: "Unavailable" } }), null);
   assert.equal(visitReportCount({ metricHeaders, rows: [{ metricValues: [{ value: "-1" }] }] }), null);
 });
+
+test("visit counts use Johannesburg or equivalent fixed UTC+02 reporting dates", () => {
+  const metricHeaders = [{ name: "sessions" }];
+  const rows = [{ metricValues: [{ value: "5" }] }];
+  for (const timeZone of ["Etc/GMT-2", "GMT+02:00", "UTC+02:00", "+02:00"]) {
+    assert.equal(visitReportCount({ metricHeaders, rows, metadata: { timeZone } }), 5, timeZone);
+  }
+  for (const timeZone of ["Etc/GMT+2", "UTC", "Europe/Berlin"]) {
+    assert.equal(visitReportCount({ metricHeaders, rows, metadata: { timeZone } }), null, timeZone);
+  }
+});

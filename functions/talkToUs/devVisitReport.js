@@ -17,6 +17,7 @@ const publicProperties = Object.freeze({
 });
 const publicReader = defineString("TALK_TO_US_PUBLIC_GA4_READER", { default: "" });
 const reportingZone = "Africa/Johannesburg";
+const equivalentReportingZones = new Set([reportingZone, "Etc/GMT-2", "GMT+02:00", "UTC+02:00", "+02:00"]);
 const daysAllowed = [1, 7, 30];
 const dateKey = new Intl.DateTimeFormat("en-ZA", {
   timeZone: reportingZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -58,10 +59,13 @@ export function visitReportRequest(days, hosts = devPreviewHosts, streamId) {
   };
 }
 
+function usableMetadata(metadata) {
+  return !metadata?.subjectToThresholding && !metadata?.dataLossFromOtherRow && !metadata?.emptyReason &&
+    (!metadata?.timeZone || equivalentReportingZones.has(metadata.timeZone));
+}
+
 export function visitReportCount(report) {
-  const metadata = report.metadata;
-  if (metadata?.subjectToThresholding || metadata?.dataLossFromOtherRow || metadata?.emptyReason ||
-      (metadata?.timeZone && metadata.timeZone !== reportingZone)) return null;
+  if (!usableMetadata(report.metadata)) return null;
   if (report.metricHeaders?.[0]?.name !== "sessions") return null;
   if (!report.rows?.length && !report.rowCount) return 0;
   if (report.rows?.length !== 1) return null;
@@ -108,9 +112,7 @@ export function overviewReportRequests(days, hosts = devPreviewHosts, streamId) 
 }
 
 function usableReport(report, metrics) {
-  const metadata = report?.metadata;
-  if (metadata?.subjectToThresholding || metadata?.dataLossFromOtherRow || metadata?.emptyReason ||
-      (metadata?.timeZone && metadata.timeZone !== reportingZone)) return false;
+  if (!usableMetadata(report?.metadata)) return false;
   return report?.metricHeaders?.length === metrics.length &&
     metrics.every((name, index) => name === report.metricHeaders[index].name);
 }

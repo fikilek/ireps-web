@@ -81,7 +81,9 @@ test("overview returns period totals and daily chart values without summing user
     { dimensionValues: [{ value: "/" }], ...row("3") },
     { dimensionValues: [{ value: "/talk-to-us" }], ...row("5") },
   ] };
-  assert.deepEqual(overviewReportResult({ totals, daily, door, screens }), {
+  const report = { totals, daily, door, screens };
+  for (const section of Object.values(report)) section.metadata = { timeZone: "Etc/GMT-2" };
+  assert.deepEqual(overviewReportResult(report), {
     users: 2, sessions: 5, pageViews: 8, visits: 3,
     daily: [{ date: "20261213", users: 2, pageViews: 3 }, { date: "20261214", users: 2, pageViews: 5 }],
     screens: { "/": 3, "/revenue-protection": 0, "/hero-design": 0, "/talk-to-us": 5 },
