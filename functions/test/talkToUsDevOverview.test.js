@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { overviewReportRequests, overviewReportResult } from "../talkToUs/devVisitReport.js";
+import { overviewReportRequests, overviewReportResult, reportSource } from "../talkToUs/devVisitReport.js";
 
 const headers = (...names) => names.map(name => ({ name }));
 const row = (...values) => ({ metricValues: values.map(value => ({ value })) });
+
+test("each environment reads its own GA4 property", () => {
+  const testReader = "website-analytics@ireps-test.iam.gserviceaccount.com";
+  const liveReader = "website-analytics@ireps-5c3e9.iam.gserviceaccount.com";
+  assert.equal(reportSource("ireps2", "").propertyId, "569543150");
+  assert.ok(reportSource("ireps2", "").hosts.includes("ireps.co.za"));
+  assert.equal(reportSource("ireps-test", testReader).propertyId, "569701865");
+  assert.equal(reportSource("ireps-5c3e9", liveReader).propertyId, "569623954");
+  assert.equal(reportSource("ireps-test", liveReader), null);
+  assert.equal(reportSource("ireps-5c3e9", testReader), null);
+  assert.equal(reportSource("unknown", testReader), null);
+});
 
 test("public traffic requests are scoped to ireps.co.za", () => {
   const publicHosts = ["ireps.co.za"];

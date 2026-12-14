@@ -5,14 +5,14 @@ import { defineString } from "firebase-functions/params";
 import { devPreviewHosts } from "./devPreviewHosts.js";
 import { requireTalkToUsSmars } from "./devRead.js";
 
+const publicHosts = ["ireps.co.za"];
 const devReportSource = {
   propertyId: "569543150",
   reportingAccount: "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com",
-  hosts: devPreviewHosts,
+  hosts: [...devPreviewHosts, ...publicHosts],
 };
-const publicProperty = defineString("TALK_TO_US_PUBLIC_GA4_PROPERTY_ID", { default: "" });
+const publicProperties = Object.freeze({ "ireps-test": "569701865", "ireps-5c3e9": "569623954" });
 const publicReader = defineString("TALK_TO_US_PUBLIC_GA4_READER", { default: "" });
-const publicHosts = ["ireps.co.za"];
 const reportingZone = "Africa/Johannesburg";
 const daysAllowed = [1, 7, 30];
 const dateKey = new Intl.DateTimeFormat("en-ZA", {
@@ -29,12 +29,12 @@ function hostFilter(hosts) {
   return { filter: { fieldName: "hostName", inListFilter: { values: hosts, caseSensitive: true } } };
 }
 
-function reportSource(project) {
+export function reportSource(project, reportingAccount = publicReader.value()) {
   if (project === "ireps2") return devReportSource;
-  const propertyId = publicProperty.value();
-  const reportingAccount = publicReader.value();
-  if (!/^\d+$/u.test(propertyId) || propertyId === devReportSource.propertyId ||
-      !/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/u.test(reportingAccount)) return null;
+  if (!Object.hasOwn(publicProperties, project)) return null;
+  const propertyId = publicProperties[project];
+  if (!/^[a-z0-9-]+@/u.test(reportingAccount) ||
+      !reportingAccount.endsWith(`@${project}.iam.gserviceaccount.com`)) return null;
   return { propertyId, reportingAccount, hosts: publicHosts };
 }
 

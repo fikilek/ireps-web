@@ -29,7 +29,6 @@ const talkToUsEndpoints = {
 const talkToUsParams = [
   "TALK_TO_US_APP_CHECK_APP_ID",
   "TALK_TO_US_REGISTER_URL",
-  "TALK_TO_US_PUBLIC_GA4_PROPERTY_ID",
   "TALK_TO_US_PUBLIC_GA4_READER",
 ];
 const originalStack = {
