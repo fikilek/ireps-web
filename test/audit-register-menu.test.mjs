@@ -24,12 +24,13 @@ test("TRN BGO Register keeps its existing label", () => {
   assert.equal(entries(sections).find(item => item.path === "/operations/trn-bgo").label, "TRN BGO Register");
 });
 
-test("Talk to Us is the first group after Map with four approved destinations", () => {
+test("Talk to Us is the first group after Map with five approved destinations", () => {
   const { items, groups } = sections[0];
   assert.equal(items.at(-1).label, "Map");
   assert.equal(groups[0].label, "Talk to Us");
   assert.equal(groups[1].label, "Sales");
   assert.deepEqual(groups[0].items.map(({ label, path }) => [label, path]), [
+    ["Overview", "/talk-to-us/overview"],
     ["Enquiry Register", "/talk-to-us/enquiry-register"],
     ["Activity", "/talk-to-us/activity"],
     ["Website Analytics", "/talk-to-us/website-analytics"],

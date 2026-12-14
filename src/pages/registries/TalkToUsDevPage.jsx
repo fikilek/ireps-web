@@ -7,6 +7,7 @@ import { db, functions } from "../../firebase";
 import IrepsTable from "../../components/table/IrepsTable";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import "./talkToUsDev.css";
+import TalkToUsOverview from "./TalkToUsOverview";
 
 const formatDate = new Intl.DateTimeFormat("en-ZA", {
   timeZone: "Africa/Johannesburg", dateStyle: "medium", timeStyle: "short",
@@ -174,12 +175,9 @@ function EnquiryRegister({ rows, error }) {
   return (
     <>
       <Summary items={[
-        ["Website users", null],
-        ["Sessions", null],
-        ["Page views", null],
-        ["TalkToUs visits", null],
         ["Accepted enquiries", rows?.length],
-        ["Voice attachments", rows?.filter(row => row.voiceClip).length],
+        ["With voice clip", rows?.filter(row => row.voiceClip).length],
+        ["Contact only", rows?.filter(row => contentKind(row) === "Contact only").length],
       ]} />
       <section className="panel">
         {error ? <p role="alert">The enquiry register is unavailable.</p> : (
@@ -223,7 +221,7 @@ function EnquiryActivity({ rows, error }) {
   );
 }
 
-function NotificationDelivery({ uid }) {
+function usePersonalAlerts(uid) {
   const [alerts, setAlerts] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => onSnapshot(query(collection(db, "talk_to_us_notifications"), where("recipientUid", "==", uid)),
@@ -233,6 +231,11 @@ function NotificationDelivery({ uid }) {
         .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
     }, () => { setError(true); setAlerts(null); }), [uid]);
 
+  return { alerts, error, setError };
+}
+
+function NotificationDelivery({ uid }) {
+  const { alerts, error, setError } = usePersonalAlerts(uid);
   async function markRead(id) {
     try {
       await httpsCallable(functions, "markTalkToUsDevAlertRead")({ id });
@@ -283,6 +286,11 @@ function EnquiryView({ view }) {
     ? <EnquiryActivity rows={rows} error={error} />
     : <EnquiryRegister rows={rows} error={error} />;
 }
+function OverviewView({ uid }) {
+  const { rows, error } = useRows(enquiryQuery);
+  const { alerts, error: alertError } = usePersonalAlerts(uid);
+  return <TalkToUsOverview rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
+}
 export default function TalkToUsDevPage() {
   const { uid, profile } = useAuth();
   const { view } = useParams();
@@ -290,7 +298,14 @@ export default function TalkToUsDevPage() {
   if (!canAccessTalkToUs(profile, db.app.options.projectId)) return <Navigate to="/access-denied" replace />;
 
   const active = talkToUsViews.find(item => item.id === view);
-  if (!active) return <Navigate to={registerPath + search} replace />;
+  if (!active) {
+    const target = !view && !new URLSearchParams(search).has("enquiry")
+      ? talkToUsBase + "/overview"
+      : registerPath;
+    return <Navigate to={target + search} replace />;
+  }
+
+  if (view === "overview") return <OverviewView uid={uid} />;
 
   return (
     <div className="talk-to-us-module">
