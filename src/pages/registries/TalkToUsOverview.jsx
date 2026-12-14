@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { talkToUsBase } from "./talkToUsNavigation";
 import { Icon, Metric, ManagementPanel, Empty, ReportingPeriod } from "./TalkToUsManagementParts";
 import { inPeriod, periodBounds, receiptLabel, formatNumber } from "./talkToUsReporting";
+import useTalkToUsDevVisits from "./useTalkToUsDevVisits";
 import "./talkToUsOverview.css";
 
 const websiteMetrics = [
@@ -21,9 +22,10 @@ function Bar({ label, icon, value, width }) {
   );
 }
 
-export default function TalkToUsOverview({ rows, error, alerts, alertError, reasons, enquiryLink }) {
+export default function TalkToUsOverview({ rows, error, alerts, alertError, reasons, enquiryLink, uid }) {
   const [period, setPeriod] = useState(7);
   const { start, end } = periodBounds(period);
+  const visits = useTalkToUsDevVisits(period, uid);
   const enquiries = rows?.filter(row => inPeriod(row.receivedAt, start, end));
   const notices = alerts?.filter(alert => inPeriod(alert.receivedAt ?? alert.createdAt, start, end));
   const counts = Object.entries(reasons).map(([code, label]) => [
@@ -47,9 +49,9 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
         </div>
       </header>
       <ReportingPeriod period={period} setPeriod={setPeriod} />
-      <div className="notice"><Icon name="info" /><span>GA4 reporting is unavailable in DEV. Enquiry data is supplied by Firestore.</span></div>
+      <div className="notice"><Icon name="info" /><span>The TalkToUs visits card uses GA4 data from the DEV preview. Recent visits may take time to appear. Enquiry data is supplied by Firestore.</span></div>
       <div className="metrics">
-        {websiteMetrics.map(([label, icon, source]) => <Metric key={label} label={label} icon={icon} source={source} />)}
+        {websiteMetrics.map(([label, icon, source]) => <Metric key={label} label={label} icon={icon} source={source} value={label === "TalkToUs visits" ? visits : undefined} />)}
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />
         <Metric label="Voice attachments" icon="mic" source="Firestore · part of enquiries" value={enquiries?.filter(row => row.voiceClip).length} teal />
       </div>

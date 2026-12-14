@@ -4,7 +4,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { requireActiveRoles } from "../auth/authority.js";
 import { MAX_CLIP_BYTES } from "./voiceClip.js";
 
-async function requireDevSmars(uid) {
+export async function requireDevSmars(uid) {
   if (process.env.GCLOUD_PROJECT !== "ireps2") throw new HttpsError("unavailable", "DEV TalkToUs is unavailable.");
   const db = getFirestore();
   const actor = await requireActiveRoles(db, uid, ["SPU", "ADM"]);

@@ -78,7 +78,7 @@ function RegisterView({ uid }) {
 function OverviewView({ uid }) {
   const { rows, error } = useRows(enquiryQuery);
   const { alerts, error: alertError } = usePersonalAlerts(uid);
-  return <TalkToUsOverview rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
+  return <TalkToUsOverview uid={uid} rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
 }
 export default function TalkToUsDevPage() {
   const { uid, profile } = useAuth();

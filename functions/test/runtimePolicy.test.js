@@ -23,6 +23,7 @@ const talkToUsEndpoints = {
   deliverTalkToUsDevAlert: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "eventTrigger" },
   markTalkToUsDevAlertRead: { maxInstances: 10, concurrency: 80, timeoutSeconds: 60, type: "callableTrigger" },
   openTalkToUsDevVoice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
+  readTalkToUsDevVisits: { maxInstances: 2, concurrency: 4, timeoutSeconds: 25, type: "callableTrigger" },
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
 };
 const talkToUsParams = ["TALK_TO_US_DEV_APP_CHECK_APP_ID", "TALK_TO_US_DEV_REGISTER_URL"];
@@ -62,7 +63,7 @@ test("trigger, security, secret, schedule and other non-runtime descriptors rema
   assert.deepEqual(withoutRuntime(originalStack), withoutRuntime(baseline));
 });
 
-test("TalkToUs adds only its four bounded DEV endpoints and its approved configuration", () => {
+test("TalkToUs adds only its bounded DEV endpoints and its approved configuration", () => {
   for (const [name, { type, ...runtime }] of Object.entries(talkToUsEndpoints)) {
     const endpoint = stack.endpoints[name];
     assert.ok(endpoint?.[type], name);

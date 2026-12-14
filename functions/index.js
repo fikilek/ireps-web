@@ -52,6 +52,7 @@ export { onQaEmailQueued, retryQaEmails } from "./qa/emailDelivery.js";
 export { submitTalkToUsDev } from "./talkToUs/devIntake.js";
 export { deliverTalkToUsDevAlert } from "./talkToUs/devDelivery.js";
 export { markTalkToUsDevAlertRead, openTalkToUsDevVoice } from "./talkToUs/devRead.js";
+export { readTalkToUsDevVisits } from "./talkToUs/devVisitReport.js";
 
 import { rebuildMeterRegistryRow } from "./registry/meterRegistryRowRebuild.js";
 import { didSavedPremiseAddressChange } from "./registry/savedPremiseUnits.js";

@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { visitReportCount, visitReportRequest } from "../talkToUs/devVisitReport.js";
+
+test("visit reports request just the session count for the DEV TalkToUs page", () => {
+  const report = visitReportRequest(7);
+  assert.deepEqual(report.dateRanges, [{ startDate: "6daysAgo", endDate: "today" }]);
+  assert.deepEqual(report.metrics, [{ name: "sessions" }]);
+  assert.deepEqual(report.dimensionFilter.andGroup.expressions.map(({ filter }) => [filter.fieldName, filter.stringFilter.matchType, filter.stringFilter.value]), [
+    ["hostName", "EXACT", "ireps-website--premises-review-5ghxhdzb.web.app"],
+    ["pagePath", "EXACT", "/talk-to-us"],
+    ["eventName", "EXACT", "page_view"],
+  ]);
+  assert.equal(visitReportRequest(1).dateRanges[0].startDate, "today");
+  assert.equal(visitReportRequest(30).dateRanges[0].startDate, "29daysAgo");
+  assert.throws(() => visitReportRequest(31), { code: "invalid-argument" });
+});
+
+test("report results distinguish valid numbers and zero from absent or unusable measurements", () => {
+  const metricHeaders = [{ name: "sessions" }];
+  const rows = [{ metricValues: [{ value: "5" }] }];
+  assert.equal(visitReportCount({ metricHeaders, rows, metadata: { timeZone: "Africa/Johannesburg" } }), 5);
+  assert.equal(visitReportCount({ metricHeaders, rowCount: 0 }), 0);
+  assert.equal(visitReportCount({ metricHeaders, rows, metadata: { subjectToThresholding: true } }), null);
+  assert.equal(visitReportCount({ metricHeaders, rows, metadata: { timeZone: "America/Los_Angeles" } }), null);
+  assert.equal(visitReportCount({ metricHeaders, metadata: { emptyReason: "Unavailable" } }), null);
+  assert.equal(visitReportCount({ metricHeaders, rows: [{ metricValues: [{ value: "-1" }] }] }), null);
+});
