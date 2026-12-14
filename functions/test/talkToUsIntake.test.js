@@ -92,3 +92,12 @@ test("incomplete delivery setup cannot acknowledge a new enquiry", async () => {
   await assert.rejects(acceptEnquiry(db, () => "server-timestamp", { submissionKey, fields }), /configuration is incomplete/);
   assert.equal(documents.size, 0);
 });
+
+test("the DEV pilot queues only in-app alerts even with external recipients configured", async () => {
+  const { db, documents } = fixture();
+  await acceptEnquiry(db, () => "server-timestamp", {
+    submissionKey, fields, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
+  });
+  const jobs = [...documents.values()].filter(value => value.channel);
+  assert.deepEqual(jobs.map(job => job.channel), ["inApp"]);
+});

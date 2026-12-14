@@ -26,13 +26,14 @@ export function verifySubmissionKey(value) {
 // calling this writer. No client-supplied path or duration reaches Firestore.
 export async function acceptEnquiry(db, serverTimestamp, {
   submissionKey, fields, verifiedAudio, enquiryRef = db.collection("talk_to_us_enquiries").doc(),
-  requiredChannels = CHANNELS,
+  requiredChannels = CHANNELS, enabledChannels = CHANNELS,
 }) {
   const key = verifySubmissionKey(submissionKey);
   const enquiry = validateEnquiry(fields);
   const voiceClip = verifiedAudio?.reference;
   const fingerprint = digest([enquiry, verifiedAudio?.sha256 ?? null]);
   const receiptRef = db.collection("talk_to_us_submission_receipts").doc(digest([key]));
+  const allowedChannels = new Set(enabledChannels);
   const recipients = db.collection("talk_to_us_alert_recipients").where("enabled", "==", true);
 
   return db.runTransaction(async transaction => {
@@ -44,7 +45,8 @@ export async function acceptEnquiry(db, serverTimestamp, {
     }
 
     const configured = await transaction.get(recipients);
-    const targets = configured.docs.map(doc => ({ id: doc.id, channel: doc.data().channel }));
+    const targets = configured.docs.map(doc => ({ id: doc.id, channel: doc.data().channel }))
+      .filter(target => allowedChannels.has(target.channel));
     if ([...requiredChannels].some(channel => !targets.some(target => target.channel === channel))) {
       throw new Error("TalkToUs delivery configuration is incomplete.");
     }

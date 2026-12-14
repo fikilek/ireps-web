@@ -7,6 +7,7 @@ import { requireActiveRoles } from "../auth/authority.js";
 import { REPORT_EMAIL_FROM_ADDRESS, REPORT_SMTP_HOST, REPORT_SMTP_PORT } from "../reportPlatform/emailDelivery.js";
 
 import { submitDevSms } from "./bulkSms.js";
+import { devAlertChannels } from "./devChannels.js";
 
 const bulkSmsCredentials = defineJsonSecret("TALK_TO_US_DEV_BULKSMS_TOKEN");
 const password = defineSecret("IREPS_REPORT_SMTP_PASSWORD");
@@ -104,6 +105,7 @@ export const deliverTalkToUsDevAlert = onDocumentCreated({
   document: "talk_to_us_alert_outbox/{id}", secrets: [password, bulkSmsCredentials], maxInstances: 2, concurrency: 4,
 }, async event => {
   if (process.env.GCLOUD_PROJECT !== "ireps2" || !event.data || !registerUrl.value()) return;
+  if (!devAlertChannels.includes(event.data.data()?.channel)) return;
   const register = new URL(registerUrl.value());
   if (register.origin !== "https://ireps2.web.app") return;
   const db = getFirestore();

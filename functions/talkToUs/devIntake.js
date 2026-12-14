@@ -4,12 +4,13 @@ import { getStorage } from "firebase-admin/storage";
 import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
+import { devAlertChannels } from "./devChannels.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
 
 const allowedOrigin = "https://ireps-website--premises-review-5ghxhdzb.web.app";
 const devAppId = defineString("TALK_TO_US_DEV_APP_CHECK_APP_ID", { default: "" });
-const requiredChannels = ["email", "inApp"];
+
 const fields = new Set(["fields", "submissionKey", "voiceClip"]);
 const maxRequestBytes = MAX_CLIP_BYTES + 32 * 1024;
 
@@ -76,7 +77,7 @@ export const submitTalkToUsDev = onRequest({
       verifiedAudio = await stageVoiceClip(bucket, enquiryRef.id, payload.audioBytes);
     }
     const receipt = await acceptEnquiry(db, FieldValue.serverTimestamp, {
-      enquiryRef, submissionKey: payload.submissionKey, fields: payload.fields, verifiedAudio, requiredChannels,
+      enquiryRef, submissionKey: payload.submissionKey, fields: payload.fields, verifiedAudio, requiredChannels: devAlertChannels, enabledChannels: devAlertChannels,
     });
     if (receipt.replayed && verifiedAudio) {
       const { objectPath, generation } = verifiedAudio.reference;
