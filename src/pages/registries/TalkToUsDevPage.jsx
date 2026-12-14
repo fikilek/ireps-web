@@ -4,6 +4,7 @@ import { httpsCallable } from "firebase/functions";
 import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db, functions } from "../../firebase";
+import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import "./talkToUsDev.css";
@@ -54,26 +55,6 @@ function Summary({ items }) {
         </section>
       ))}
     </div>
-  );
-}
-
-function EnquiryActivity({ rows, error }) {
-  return (
-    <section className="panel">
-      <h2>Operational activity</h2>
-      {error && <p role="alert">The enquiry register is unavailable.</p>}
-      {!error && rows === null && <p role="status">Loading enquiries…</p>}
-      {rows?.length === 0 && <p>No enquiries yet.</p>}
-      {rows?.length > 0 && <ul className="talk-to-us-feed">
-        {rows.map(row => (
-          <li key={row.id}>
-            <Link to={enquiryLink(row.id)}>{reasons[row.reasonCode]}</Link>
-            <span>{row.organisation}</span>
-            <time>{dateText(row.receivedAt)} SAST</time>
-          </li>
-        ))}
-      </ul>}
-    </section>
   );
 }
 
@@ -136,9 +117,10 @@ function enquiryQuery() {
   return query(collection(db, "talk_to_us_enquiries"), orderBy("receivedAt", "desc"));
 }
 
-function EnquiryView() {
-  const { rows, error } = useRows(enquiryQuery);
-  return <EnquiryActivity rows={rows} error={error} />;
+function ActivityView({ uid }) {
+  const { rows, error: rowError } = useRows(enquiryQuery);
+  const { alerts, error: alertError } = usePersonalAlerts(uid);
+  return <TalkToUsActivity rows={rows} rowError={rowError} alerts={alerts} alertError={alertError} reasons={reasons} />;
 }
 
 function RegisterView({ uid }) {
@@ -166,6 +148,7 @@ export default function TalkToUsDevPage() {
   }
 
   if (view === "overview") return <OverviewView uid={uid} />;
+  if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") return <RegisterView uid={uid} />;
 
   return (
@@ -173,7 +156,6 @@ export default function TalkToUsDevPage() {
       <h1>{active.label}</h1>
       {view === "notification-delivery" && <NotificationDelivery uid={uid} />}
       {view === "website-analytics" && <WebsiteAnalytics />}
-      {view === "activity" && <EnquiryView />}
     </div>
   );
 }

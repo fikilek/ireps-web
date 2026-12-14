@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
-  IREPS_TABLE_PAGE_SIZES, paginateIrepsTableRows, sortIrepsTableRows,
+  paginateIrepsTableRows, sortIrepsTableRows,
 } from "../../components/table/irepsTableModel";
 import {
   Empty, Icon, ManagementPanel, Metric, ReportingPeriod,
 } from "./TalkToUsManagementParts";
 import { enquiryDate, formatNumber, inPeriod, periodBounds } from "./talkToUsReporting";
 import TalkToUsEnquiryDrawer from "./TalkToUsEnquiryDrawer";
+import TalkToUsPagination from "./TalkToUsPagination";
 import "./talkToUsRegister.css";
 
 const defaultSort = { key: "received", direction: "desc" };
@@ -26,29 +27,6 @@ function matchesContent(item, filter) {
   if (filter === "With voice clip") return Boolean(item.voiceClip);
   if (filter === "Without voice clip") return !item.voiceClip;
   return contentKind(item) === filter;
-}
-
-function Pagination({ count, current, size, setSize, setPage, top, pagerRef }) {
-  const { page, totalPages } = current;
-  return (
-    <div ref={pagerRef} className={top ? "pagination table-controls" : "pagination"}>
-      <span className="row-count">Showing {(page - 1) * size + 1}–{Math.min(page * size, count)} of {formatNumber.format(count)} rows</span>
-      <div className="pager-right">
-        <label>Rows per page
-          <select value={size} onChange={event => setSize(Number(event.target.value))} aria-label={top ? "Rows per page (top)" : "Rows per page (bottom)"}>
-            {IREPS_TABLE_PAGE_SIZES.map(option => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <div className="page-buttons">
-          <button className="btn" type="button" disabled={page === 1} onClick={() => setPage(1)}>First</button>
-          <button className="btn" type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
-          <span>Page {page} of {totalPages}</span>
-          <button className="btn" type="button" disabled={page === totalPages} onClick={() => setPage(page + 1)}>Next</button>
-          <button className="btn" type="button" disabled={page === totalPages} onClick={() => setPage(totalPages)}>Last</button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function RegisterTable({ rows, columns, sort, changeSort, reasons, enquiryLink, size, page, setPage, setSize }) {
@@ -79,7 +57,7 @@ function RegisterTable({ rows, columns, sort, changeSort, reasons, enquiryLink, 
       <div className="xrail" ref={rail} aria-hidden="true" onScroll={event => { scroll.current.scrollLeft = event.currentTarget.scrollLeft; }}><div /></div>
       <div className="table-scroll" ref={scroll} tabIndex={0} role="region" aria-label="Submitted enquiries table. Scroll horizontally if needed."
         onScroll={event => { rail.current.scrollLeft = event.currentTarget.scrollLeft; }}>
-        <Pagination {...pagerProps} pagerRef={pager} top />
+        <TalkToUsPagination {...pagerProps} pagerRef={pager} position="top" />
         <table ref={table}>
           <caption className="sr-only">Submitted enquiries. {rows.length} matching records, showing {size} per page.</caption>
           <thead><tr>{columns.map(({ key, label }) => (
@@ -101,7 +79,7 @@ function RegisterTable({ rows, columns, sort, changeSort, reasons, enquiryLink, 
           ))}</tbody>
         </table>
       </div>
-      <Pagination {...pagerProps} />
+      <TalkToUsPagination {...pagerProps} />
     </div>
   );
 }

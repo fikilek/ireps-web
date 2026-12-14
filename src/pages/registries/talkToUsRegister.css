@@ -8,11 +8,11 @@
   min-width: 0;
 }
 
-.talk-to-us-register select {
+.talk-to-us-register select, .talk-to-us-activity select {
   font: inherit;
 }
 
-.talk-to-us-register button:disabled {
+.talk-to-us-register button:disabled, .talk-to-us-activity button:disabled {
   cursor: default;
   opacity: .5;
 }
@@ -29,7 +29,7 @@
   position: relative;
 }
 
-.talk-to-us-register .input, .talk-to-us-register select {
+.talk-to-us-register .input, .talk-to-us-register select, .talk-to-us-activity select {
   min-height: 36px;
   max-width: 100%;
   border: 1px solid #cfd9e8;
@@ -40,7 +40,7 @@
   font-size: 12px;
 }
 
-.talk-to-us-register select {
+.talk-to-us-register select, .talk-to-us-activity select {
   cursor: pointer;
 }
 
@@ -98,7 +98,7 @@
   background: #dff7f4;
 }
 
-.talk-to-us-register .toolbar {
+.talk-to-us-register .toolbar, .talk-to-us-activity .toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -106,16 +106,16 @@
   margin-bottom: 12px;
 }
 
-.talk-to-us-register .toolbar select {
+.talk-to-us-register .toolbar select, .talk-to-us-activity .toolbar select {
   max-width: 250px;
 }
 
-.talk-to-us-register .count {
+.talk-to-us-register .count, .talk-to-us-activity .count {
   font-size: 11px;
   color: var(--muted);
 }
 
-.talk-to-us-register .pagination {
+.talk-to-us-register .pagination, .talk-to-us-activity .pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -125,7 +125,7 @@
   color: var(--muted);
 }
 
-.talk-to-us-register .pagination .btn {
+.talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
   padding: 5px 10px;
   min-height: 30px;
 }
@@ -228,7 +228,7 @@
     width: 100%;
   }
 
-  .talk-to-us-register .toolbar select {
+  .talk-to-us-register .toolbar select, .talk-to-us-activity .toolbar select {
     max-width: 100%;
     flex: 1;
     min-width: 0;
@@ -259,7 +259,7 @@
   border: 0;
 }
 
-.talk-to-us-register .input, .talk-to-us-register select, .talk-to-us-register .search input, .talk-to-us-register .pager-right label {
+.talk-to-us-register .input, .talk-to-us-register select, .talk-to-us-activity select, .talk-to-us-register .search input, .talk-to-us-register .pager-right label, .talk-to-us-activity .pager-right label {
   color: #000;
 }
 
@@ -369,7 +369,7 @@
   font-size: 13px;
 }
 
-.talk-to-us-register .pagination {
+.talk-to-us-register .pagination, .talk-to-us-activity .pagination {
   padding: 10px 0;
   flex-wrap: wrap;
   gap: 9px;
@@ -388,45 +388,45 @@
   border-bottom: 1px solid var(--table-border);
 }
 
-.talk-to-us-register .pager-right {
+.talk-to-us-register .pager-right, .talk-to-us-activity .pager-right {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.talk-to-us-register .pager-right label {
+.talk-to-us-register .pager-right label, .talk-to-us-activity .pager-right label {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
 }
 
-.talk-to-us-register .pager-right select {
+.talk-to-us-register .pager-right select, .talk-to-us-activity .pager-right select {
   min-height: 29px;
   padding: 3px 7px;
   font-size: 11px;
 }
 
-.talk-to-us-register .page-buttons {
+.talk-to-us-register .page-buttons, .talk-to-us-activity .page-buttons {
   display: flex;
   gap: 4px;
   align-items: center;
   white-space: nowrap;
 }
 
-.talk-to-us-register .page-buttons>span {
+.talk-to-us-register .page-buttons>span, .talk-to-us-activity .page-buttons>span {
   padding: 0 4px;
 }
 
-.talk-to-us-register .pagination .btn {
+.talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
   font-size: 11px;
   padding: 4px 8px;
   min-height: 29px;
   border-radius: 6px;
 }
 
-.talk-to-us-register .row-count {
+.talk-to-us-register .row-count, .talk-to-us-activity .row-count {
   color: #475569;
   font-variant-numeric: tabular-nums;
 }
@@ -443,7 +443,7 @@
 }
 
 @media (max-width: 850px) {
-  .talk-to-us-register .pagination {
+  .talk-to-us-register .pagination, .talk-to-us-activity .pagination {
     align-items: flex-start;
   }
 
@@ -457,16 +457,16 @@
 }
 
 @media (max-width: 480px) {
-  .talk-to-us-register .pager-right {
+  .talk-to-us-register .pager-right, .talk-to-us-activity .pager-right {
     gap: 7px;
   }
 
-  .talk-to-us-register .page-buttons {
+  .talk-to-us-register .page-buttons, .talk-to-us-activity .page-buttons {
     gap: 3px;
     flex-wrap: wrap;
   }
 
-  .talk-to-us-register .pagination .btn {
+  .talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
     padding: 4px 7px;
   }
 

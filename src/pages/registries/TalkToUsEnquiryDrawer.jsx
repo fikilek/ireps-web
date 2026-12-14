@@ -100,7 +100,7 @@ function EnquiryDetails({ id, reasons, alert }) {
   );
 }
 
-export default function TalkToUsEnquiryDrawer({ id, reasons, alert, close }) {
+export default function TalkToUsEnquiryDrawer({ id, reasons, alert, close, fallbackFocusId = "enquiry-register-title" }) {
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -109,9 +109,9 @@ export default function TalkToUsEnquiryDrawer({ id, reasons, alert, close }) {
     return () => {
       element.close();
       if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) previous.focus();
-      else document.getElementById("enquiry-register-title")?.focus();
+      else document.getElementById(fallbackFocusId)?.focus();
     };
-  }, []);
+  }, [fallbackFocusId]);
 
   return (
     <dialog ref={dialog} className="talk-to-us-register talk-to-us-management drawer" aria-labelledby="enquiry-drawer-title"

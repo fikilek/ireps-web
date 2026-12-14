@@ -139,7 +139,7 @@
   padding: 3px;
 }
 
-.talk-to-us-management .period button {
+.talk-to-us-management .period button, .talk-to-us-management .subtabs button {
   border: 0;
   background: transparent;
   border-radius: 6px;
@@ -149,7 +149,7 @@
   font-size: 12px;
 }
 
-.talk-to-us-management .period button.active {
+.talk-to-us-management .period button.active, .talk-to-us-management .subtabs button.active {
   background: white;
   color: var(--blue);
   box-shadow: 0 1px 4px #0f172a12;

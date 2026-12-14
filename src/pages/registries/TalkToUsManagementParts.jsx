@@ -3,6 +3,8 @@ import { dateLabel, yearLabel, formatNumber, periodBounds } from "./talkToUsRepo
 export function Icon({ name }) {
   const icons = {
     inbox: <><path d="M4 4h16l2 12v4H2v-4z" /><path d="M2 16h6l2 3h4l2-3h6" /></>,
+    activity: <path d="M2 12h5l3-8 4 16 3-8h5" />,
+    db: <><ellipse cx="12" cy="5" rx="8" ry="3" /><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0" /></>,
     chart: <path d="M3 3v18h18M7 17v-5m5 5V7m5 10v-9" />,
     bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 10h18c0-3-3-3-3-10m-8 13h4" />,
     globe: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,
