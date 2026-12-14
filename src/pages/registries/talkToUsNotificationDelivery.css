@@ -1,0 +1,66 @@
+/* Notification Delivery CSS from the approved v0.2 mockup. */
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .warn {
+  background: #fff8eb;
+  border-color: #f4d9a4;
+  color: #83560c;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .status.bad {
+  color: #b91c1c;
+  background: #feecec;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .status.wait {
+  color: #956007;
+  background: #fff4dd;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .status.info {
+  color: #185ac7;
+  background: #e9f1ff;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .channel-card .channelrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .channel-card .channelrow .tileico {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: #e9f1ff;
+  border-radius: 9px;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .channel-stats {
+  display: grid;
+  grid-template-columns: repeat(2,1fr);
+  gap: 10px;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .channel-stats b {
+  display: block;
+  font-size: 25px;
+}
+
+:is(.talk-to-us-delivery, .talk-to-us-delivery-evidence) .channel-stats span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.talk-to-us-delivery .channel-stats .confirmed {
+  color: #087e75;
+}
+
+.talk-to-us-delivery .channel-stats .attention {
+  color: #b66a0a;
+}
+
+.talk-to-us-delivery .delivery-note {
+  margin-top: 14px;
+}

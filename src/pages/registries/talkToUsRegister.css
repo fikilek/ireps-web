@@ -1,6 +1,6 @@
-/* Register and drawer rules from the approved TalkToUs management UI v0.2. */
+/* Shared register and drawer rules from the approved TalkToUs management UI v0.2. */
 
-.talk-to-us-register {
+.talk-to-us-records {
   --table-text: #0f172a;
   --table-muted: #475569;
   --table-border: #e2e8f0;
@@ -8,16 +8,16 @@
   min-width: 0;
 }
 
-.talk-to-us-register select, .talk-to-us-activity select {
+.talk-to-us-records select, .talk-to-us-activity select {
   font: inherit;
 }
 
-.talk-to-us-register button:disabled, .talk-to-us-activity button:disabled {
+.talk-to-us-records button:disabled, .talk-to-us-activity button:disabled {
   cursor: default;
   opacity: .5;
 }
 
-.talk-to-us-register .iconbtn {
+.talk-to-us-records .iconbtn {
   background: white;
   border: 1px solid var(--border);
   width: 36px;
@@ -29,7 +29,7 @@
   position: relative;
 }
 
-.talk-to-us-register .input, .talk-to-us-register select, .talk-to-us-activity select {
+.talk-to-us-records .input, .talk-to-us-records select, .talk-to-us-activity select {
   min-height: 36px;
   max-width: 100%;
   border: 1px solid #cfd9e8;
@@ -40,11 +40,11 @@
   font-size: 12px;
 }
 
-.talk-to-us-register select, .talk-to-us-activity select {
+.talk-to-us-records select, .talk-to-us-activity select {
   cursor: pointer;
 }
 
-.talk-to-us-register .search {
+.talk-to-us-records .search {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -56,7 +56,7 @@
   min-width: 220px;
 }
 
-.talk-to-us-register .search input {
+.talk-to-us-records .search input {
   border: 0;
   background: transparent;
   padding: 9px 0;
@@ -65,14 +65,14 @@
   outline: none;
 }
 
-.talk-to-us-register .grid3 {
+.talk-to-us-records .grid3 {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
 
-.talk-to-us-register .status {
+.talk-to-us-records .status {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -85,7 +85,7 @@
   border-radius: 6px;
 }
 
-.talk-to-us-register .status:before {
+.talk-to-us-records .status:before {
   content: '';
   width: 6px;
   height: 6px;
@@ -93,12 +93,12 @@
   background: currentColor;
 }
 
-.talk-to-us-register .status.ok {
+.talk-to-us-records .status.ok {
   color: #067867;
   background: #dff7f4;
 }
 
-.talk-to-us-register .toolbar, .talk-to-us-activity .toolbar {
+.talk-to-us-records .toolbar, .talk-to-us-activity .toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -106,16 +106,16 @@
   margin-bottom: 12px;
 }
 
-.talk-to-us-register .toolbar select, .talk-to-us-activity .toolbar select {
+.talk-to-us-records .toolbar select, .talk-to-us-activity .toolbar select {
   max-width: 250px;
 }
 
-.talk-to-us-register .count, .talk-to-us-activity .count {
+.talk-to-us-records .count, .talk-to-us-activity .count {
   font-size: 11px;
   color: var(--muted);
 }
 
-.talk-to-us-register .pagination, .talk-to-us-activity .pagination {
+.talk-to-us-records .pagination, .talk-to-us-activity .pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -125,12 +125,12 @@
   color: var(--muted);
 }
 
-.talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
+.talk-to-us-records .pagination .btn, .talk-to-us-activity .pagination .btn {
   padding: 5px 10px;
   min-height: 30px;
 }
 
-.talk-to-us-register.drawer {
+.talk-to-us-records.drawer {
   padding: 0;
   border: 0;
   border-left: 1px solid var(--border);
@@ -146,11 +146,11 @@
   overflow: auto;
 }
 
-.talk-to-us-register.drawer::backdrop {
+.talk-to-us-records.drawer::backdrop {
   background: #0f172a55;
 }
 
-.talk-to-us-register .drawerhead {
+.talk-to-us-records .drawerhead {
   position: sticky;
   top: 0;
   background: white;
@@ -162,28 +162,28 @@
   z-index: 2;
 }
 
-.talk-to-us-register .drawerhead h2 {
+.talk-to-us-records .drawerhead h2 {
   font-size: 21px;
 }
 
-.talk-to-us-register .drawerbody {
+.talk-to-us-records .drawerbody {
   padding: 18px 22px 30px;
   display: grid;
   gap: 12px;
 }
 
-.talk-to-us-register .detailgrid {
+.talk-to-us-records .detailgrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   margin-top: 12px;
 }
 
-.talk-to-us-register .detailgrid div {
+.talk-to-us-records .detailgrid div {
   min-width: 0;
 }
 
-.talk-to-us-register .detailgrid dt {
+.talk-to-us-records .detailgrid dt {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: .55px;
@@ -191,13 +191,13 @@
   font-weight: 750;
 }
 
-.talk-to-us-register .detailgrid dd {
+.talk-to-us-records .detailgrid dd {
   margin: 3px 0 0;
   overflow-wrap: anywhere;
   font-size: 13px;
 }
 
-.talk-to-us-register .message {
+.talk-to-us-records .message {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-top: 10px;
@@ -205,49 +205,49 @@
   font-size: 13px;
 }
 
-.talk-to-us-register audio {
+.talk-to-us-records audio {
   width: 100%;
   margin-top: 10px;
   height: 38px;
 }
 
 @media (max-width: 1150px) {
-  .talk-to-us-register .grid3 {
+  .talk-to-us-records .grid3 {
     grid-template-columns: 1fr 1fr 1fr;
   }
 }
 
 @media (max-width: 850px) {
-  .talk-to-us-register .grid3 {
+  .talk-to-us-records .grid3 {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 480px) {
-  .talk-to-us-register .search {
+  .talk-to-us-records .search {
     width: 100%;
   }
 
-  .talk-to-us-register .toolbar select, .talk-to-us-activity .toolbar select {
+  .talk-to-us-records .toolbar select, .talk-to-us-activity .toolbar select {
     max-width: 100%;
     flex: 1;
     min-width: 0;
   }
 
-  .talk-to-us-register .drawerbody {
+  .talk-to-us-records .drawerbody {
     padding: 13px;
   }
 
-  .talk-to-us-register .drawerhead {
+  .talk-to-us-records .drawerhead {
     padding: 14px;
   }
 
-  .talk-to-us-register .detailgrid {
+  .talk-to-us-records .detailgrid {
     grid-template-columns: 1fr;
   }
 }
 
-.talk-to-us-register .sr-only {
+.talk-to-us-records .sr-only {
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -259,26 +259,26 @@
   border: 0;
 }
 
-.talk-to-us-register .input, .talk-to-us-register select, .talk-to-us-activity select, .talk-to-us-register .search input, .talk-to-us-register .pager-right label, .talk-to-us-activity .pager-right label {
+.talk-to-us-records .input, .talk-to-us-records select, .talk-to-us-activity select, .talk-to-us-records .search input, .talk-to-us-records .pager-right label, .talk-to-us-activity .pager-right label {
   color: #000;
 }
 
-.talk-to-us-register input::placeholder {
+.talk-to-us-records input::placeholder {
   color: #000;
   opacity: 1;
 }
 
-.talk-to-us-register .search {
+.talk-to-us-records .search {
   flex: 1;
   min-width: 190px;
   max-width: 350px;
 }
 
-.talk-to-us-register .registry {
+.talk-to-us-records .registry {
   min-width: 0;
 }
 
-.talk-to-us-register .table-scroll {
+.talk-to-us-records .table-scroll {
   max-height: 570px;
   overflow: auto;
   border: 1px solid var(--table-border);
@@ -287,7 +287,7 @@
   scrollbar-gutter: stable;
 }
 
-.talk-to-us-register .table-scroll table {
+.talk-to-us-records .table-scroll table {
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
@@ -297,7 +297,7 @@
   color: var(--table-text);
 }
 
-.talk-to-us-register .table-scroll th {
+.talk-to-us-records .table-scroll th {
   position: sticky;
   top: var(--control-height,70px);
   z-index: 2;
@@ -309,46 +309,46 @@
   font-weight: 750;
 }
 
-.talk-to-us-register .table-scroll td {
+.talk-to-us-records .table-scroll td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--table-border);
   vertical-align: middle;
   color: var(--table-text);
 }
 
-.talk-to-us-register .table-scroll tbody tr:nth-child(even) {
+.talk-to-us-records .table-scroll tbody tr:nth-child(even) {
   background: #f8fafc;
 }
 
-.talk-to-us-register .table-scroll tbody tr:hover {
+.talk-to-us-records .table-scroll tbody tr:hover {
   background: inherit;
 }
 
-.talk-to-us-register .table-scroll tbody tr:last-child td {
+.talk-to-us-records .table-scroll tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.talk-to-us-register .table-scroll td small {
+.talk-to-us-records .table-scroll td small {
   display: block;
   color: var(--table-muted);
   font-size: 10px;
   margin-top: 5px;
 }
 
-.talk-to-us-register .table-scroll td .strong {
+.talk-to-us-records .table-scroll td .strong {
   font-weight: 700;
 }
 
-.talk-to-us-register .table-scroll td:last-child {
+.talk-to-us-records .table-scroll td:last-child {
   white-space: nowrap;
 }
 
-.talk-to-us-register .table-scroll .ico {
+.talk-to-us-records .table-scroll .ico {
   width: 15px;
   height: 15px;
 }
 
-.talk-to-us-register .sortbtn {
+.talk-to-us-records .sortbtn {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -364,18 +364,18 @@
   white-space: nowrap;
 }
 
-.talk-to-us-register .sortbtn span {
+.talk-to-us-records .sortbtn span {
   color: #1d4ed8;
   font-size: 13px;
 }
 
-.talk-to-us-register .pagination, .talk-to-us-activity .pagination {
+.talk-to-us-records .pagination, .talk-to-us-activity .pagination {
   padding: 10px 0;
   flex-wrap: wrap;
   gap: 9px;
 }
 
-.talk-to-us-register .table-scroll>.table-controls {
+.talk-to-us-records .table-scroll>.table-controls {
   position: sticky;
   top: 0;
   left: 0;
@@ -388,111 +388,111 @@
   border-bottom: 1px solid var(--table-border);
 }
 
-.talk-to-us-register .pager-right, .talk-to-us-activity .pager-right {
+.talk-to-us-records .pager-right, .talk-to-us-activity .pager-right {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.talk-to-us-register .pager-right label, .talk-to-us-activity .pager-right label {
+.talk-to-us-records .pager-right label, .talk-to-us-activity .pager-right label {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 11px;
 }
 
-.talk-to-us-register .pager-right select, .talk-to-us-activity .pager-right select {
+.talk-to-us-records .pager-right select, .talk-to-us-activity .pager-right select {
   min-height: 29px;
   padding: 3px 7px;
   font-size: 11px;
 }
 
-.talk-to-us-register .page-buttons, .talk-to-us-activity .page-buttons {
+.talk-to-us-records .page-buttons, .talk-to-us-activity .page-buttons {
   display: flex;
   gap: 4px;
   align-items: center;
   white-space: nowrap;
 }
 
-.talk-to-us-register .page-buttons>span, .talk-to-us-activity .page-buttons>span {
+.talk-to-us-records .page-buttons>span, .talk-to-us-activity .page-buttons>span {
   padding: 0 4px;
 }
 
-.talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
+.talk-to-us-records .pagination .btn, .talk-to-us-activity .pagination .btn {
   font-size: 11px;
   padding: 4px 8px;
   min-height: 29px;
   border-radius: 6px;
 }
 
-.talk-to-us-register .row-count, .talk-to-us-activity .row-count {
+.talk-to-us-records .row-count, .talk-to-us-activity .row-count {
   color: #475569;
   font-variant-numeric: tabular-nums;
 }
 
-.talk-to-us-register .xrail {
+.talk-to-us-records .xrail {
   overflow-x: auto;
   height: 12px;
   max-width: 100%;
   margin-bottom: 4px;
 }
 
-.talk-to-us-register .xrail>div {
+.talk-to-us-records .xrail>div {
   height: 1px;
 }
 
 @media (max-width: 850px) {
-  .talk-to-us-register .pagination, .talk-to-us-activity .pagination {
+  .talk-to-us-records .pagination, .talk-to-us-activity .pagination {
     align-items: flex-start;
   }
 
-  .talk-to-us-register .table-scroll {
+  .talk-to-us-records .table-scroll {
     max-height: 500px;
   }
 
-  .talk-to-us-register .table-scroll table {
+  .talk-to-us-records .table-scroll table {
     min-width: 1000px;
   }
 }
 
 @media (max-width: 480px) {
-  .talk-to-us-register .pager-right, .talk-to-us-activity .pager-right {
+  .talk-to-us-records .pager-right, .talk-to-us-activity .pager-right {
     gap: 7px;
   }
 
-  .talk-to-us-register .page-buttons, .talk-to-us-activity .page-buttons {
+  .talk-to-us-records .page-buttons, .talk-to-us-activity .page-buttons {
     gap: 3px;
     flex-wrap: wrap;
   }
 
-  .talk-to-us-register .pagination .btn, .talk-to-us-activity .pagination .btn {
+  .talk-to-us-records .pagination .btn, .talk-to-us-activity .pagination .btn {
     padding: 4px 7px;
   }
 
-  .talk-to-us-register .search {
+  .talk-to-us-records .search {
     max-width: none;
     min-width: 100%;
   }
 }
 
-.talk-to-us-register .detail-wide {
+.talk-to-us-records .detail-wide {
   grid-column: 1 / -1;
 }
 
-.talk-to-us-register .register-note {
+.talk-to-us-records .register-note {
   margin-top: 14px;
 }
 
-.talk-to-us-register .search:focus-within {
+.talk-to-us-records .search:focus-within {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
-.talk-to-us-register .drawerhead h2 {
+.talk-to-us-records .drawerhead h2 {
   overflow-wrap: anywhere;
 }
 
-.talk-to-us-register .panel {
+.talk-to-us-management.talk-to-us-records .panel {
   margin: 0;
 }

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { db, functions } from "../../firebase";
 import { Icon, ManagementPanel } from "./TalkToUsManagementParts";
 import { enquiryDate } from "./talkToUsReporting";
+import TalkToUsDetailsDrawer from "./TalkToUsDetailsDrawer";
 import { talkToUsBase } from "./talkToUsNavigation";
 
 function VoiceClip({ enquiryId }) {
@@ -101,26 +102,9 @@ function EnquiryDetails({ id, reasons, alert }) {
 }
 
 export default function TalkToUsEnquiryDrawer({ id, reasons, alert, close, fallbackFocusId = "enquiry-register-title" }) {
-  const dialog = useRef(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    const element = dialog.current;
-    element.showModal();
-    return () => {
-      element.close();
-      if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) previous.focus();
-      else document.getElementById(fallbackFocusId)?.focus();
-    };
-  }, [fallbackFocusId]);
-
   return (
-    <dialog ref={dialog} className="talk-to-us-register talk-to-us-management drawer" aria-labelledby="enquiry-drawer-title"
-      onCancel={event => { event.preventDefault(); close(); }}>
-      <header className="drawerhead">
-        <div className="spacer"><div className="eyebrow">PRIVATE ENQUIRY</div><h2 id="enquiry-drawer-title">{id}</h2></div>
-        <button className="iconbtn" type="button" aria-label="Close details" onClick={close}>✕</button>
-      </header>
-      <div className="drawerbody"><EnquiryDetails id={id} reasons={reasons} alert={alert} /></div>
-    </dialog>
+    <TalkToUsDetailsDrawer eyebrow="PRIVATE ENQUIRY" title={id} close={close} fallbackFocusId={fallbackFocusId}>
+      <EnquiryDetails id={id} reasons={reasons} alert={alert} />
+    </TalkToUsDetailsDrawer>
   );
 }

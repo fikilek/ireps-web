@@ -1,14 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  paginateIrepsTableRows, sortIrepsTableRows,
-} from "../../components/table/irepsTableModel";
+import { sortIrepsTableRows } from "../../components/table/irepsTableModel";
 import {
   Empty, Icon, ManagementPanel, Metric, ReportingPeriod,
 } from "./TalkToUsManagementParts";
 import { enquiryDate, formatNumber, inPeriod, periodBounds } from "./talkToUsReporting";
 import TalkToUsEnquiryDrawer from "./TalkToUsEnquiryDrawer";
-import TalkToUsPagination from "./TalkToUsPagination";
+import TalkToUsTable from "./TalkToUsTable";
 import "./talkToUsRegister.css";
 
 const defaultSort = { key: "received", direction: "desc" };
@@ -27,61 +25,6 @@ function matchesContent(item, filter) {
   if (filter === "With voice clip") return Boolean(item.voiceClip);
   if (filter === "Without voice clip") return !item.voiceClip;
   return contentKind(item) === filter;
-}
-
-function RegisterTable({ rows, columns, sort, changeSort, reasons, enquiryLink, size, page, setPage, setSize }) {
-  const current = paginateIrepsTableRows(rows, page, size);
-  const scroll = useRef(null);
-  const rail = useRef(null);
-  const pager = useRef(null);
-  const table = useRef(null);
-  useLayoutEffect(() => {
-    const viewport = scroll.current;
-    const scrollbar = rail.current;
-    const controls = pager.current;
-    const contents = table.current;
-    function measure() {
-      viewport.style.setProperty("--control-height", controls.offsetHeight + "px");
-      scrollbar.hidden = contents.scrollWidth <= viewport.clientWidth;
-      scrollbar.firstElementChild.style.width = contents.scrollWidth + scrollbar.clientWidth - viewport.clientWidth + "px";
-    }
-    measure();
-    const observer = new ResizeObserver(measure);
-    [viewport, controls, contents].forEach(element => observer.observe(element));
-    return () => observer.disconnect();
-  }, []);
-  const pagerProps = { count: rows.length, current, size, setSize, setPage };
-
-  return (
-    <div className="registry">
-      <div className="xrail" ref={rail} aria-hidden="true" onScroll={event => { scroll.current.scrollLeft = event.currentTarget.scrollLeft; }}><div /></div>
-      <div className="table-scroll" ref={scroll} tabIndex={0} role="region" aria-label="Submitted enquiries table. Scroll horizontally if needed."
-        onScroll={event => { rail.current.scrollLeft = event.currentTarget.scrollLeft; }}>
-        <TalkToUsPagination {...pagerProps} pagerRef={pager} position="top" />
-        <table ref={table}>
-          <caption className="sr-only">Submitted enquiries. {rows.length} matching records, showing {size} per page.</caption>
-          <thead><tr>{columns.map(({ key, label }) => (
-            <th key={key} scope="col" aria-sort={sort.key === key ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}>
-              <button type="button" className="sortbtn" onClick={() => changeSort(key)}>{label}
-                <span aria-hidden="true">{sort.key === key ? (sort.direction === "asc" ? "↑" : "↓") : "↕"}</span>
-              </button>
-            </th>
-          ))}</tr></thead>
-          <tbody>{current.rows.map(row => (
-            <tr key={row.id}>
-              <td><Link className="cell-control" to={enquiryLink(row.id)}><Icon name="inbox" />{row.id}</Link><small>{enquiryDate(row.receivedAt)}</small></td>
-              <td><span className="strong">{row.name} {row.surname}</span><small>{row.organisation}</small></td>
-              <td>{reasons[row.reasonCode]}</td>
-              <td><Icon name={row.voiceClip ? "mic" : "mail"} /> {contentKind(row)}</td>
-              <td><span className={row.alert ? "status ok" : "status"}>{row.alert ? "Recorded" : "NAv"}</span></td>
-              <td>{enquiryDate(row.updatedAt ?? row.receivedAt)}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <TalkToUsPagination {...pagerProps} />
-    </div>
-  );
 }
 
 export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiryLink }) {
@@ -106,12 +49,17 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
       .join(" ").toLowerCase().includes(query)
   )).map(row => ({ ...row, alert: alertsByEnquiry.get(row.id) }));
   const columns = [
-    { key: "received", label: "Enquiry / received", sortValue: row => row.receivedAt?.toMillis() },
-    { key: "person", label: "Visitor / organisation", sortValue: row => `${row.name} ${row.surname}` },
-    { key: "reason", label: "Enquiry reason", sortValue: row => reasons[row.reasonCode] },
-    { key: "content", label: "Message / voice", sortValue: contentKind },
-    { key: "alerts", label: "Alerts", sortValue: row => row.alert ? "Recorded" : "NAv" },
-    { key: "updated", label: "Last updated", sortValue: row => (row.updatedAt ?? row.receivedAt)?.toMillis() },
+    { key: "received", label: "Enquiry / received", sortValue: row => row.receivedAt?.toMillis(),
+      render: row => <><Link className="cell-control" to={enquiryLink(row.id)}><Icon name="inbox" />{row.id}</Link><small>{enquiryDate(row.receivedAt)}</small></> },
+    { key: "person", label: "Visitor / organisation", sortValue: row => `${row.name} ${row.surname}`,
+      render: row => <><span className="strong">{row.name} {row.surname}</span><small>{row.organisation}</small></> },
+    { key: "reason", label: "Enquiry reason", sortValue: row => reasons[row.reasonCode], render: row => reasons[row.reasonCode] },
+    { key: "content", label: "Message / voice", sortValue: contentKind,
+      render: row => <><Icon name={row.voiceClip ? "mic" : "mail"} /> {contentKind(row)}</> },
+    { key: "alerts", label: "Alerts", sortValue: row => row.alert ? "Recorded" : "NAv",
+      render: row => <span className={row.alert ? "status ok" : "status"}>{row.alert ? "Recorded" : "NAv"}</span> },
+    { key: "updated", label: "Last updated", sortValue: row => (row.updatedAt ?? row.receivedAt)?.toMillis(),
+      render: row => enquiryDate(row.updatedAt ?? row.receivedAt) },
   ];
   const sorted = sortIrepsTableRows(matches, columns, sort);
 
@@ -132,7 +80,7 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
   }
 
   return (
-    <div className="talk-to-us-register talk-to-us-management">
+    <div className="talk-to-us-register talk-to-us-records talk-to-us-management">
       <header className="header"><div>
         <div className="eyebrow">PRIVATE MANAGEMENT · WEBSITE INTELLIGENCE</div>
         <h1 tabIndex={-1} id="enquiry-register-title">Enquiry Register</h1>
@@ -164,7 +112,7 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
         </div>
         {error ? <div role="alert"><Empty title="Enquiry register unavailable" icon="inbox">The enquiry register could not be loaded.</Empty></div> :
           !matches ? <div role="status"><Empty title="Loading enquiries…" icon="inbox" /></div> :
-          matches.length ? <RegisterTable rows={sorted} columns={columns} sort={sort} reasons={reasons} enquiryLink={enquiryLink}
+          matches.length ? <TalkToUsTable title="Submitted enquiries" rows={sorted} columns={columns} sort={sort}
             size={size} page={page} setPage={setPage} setSize={value => { setSize(value); setPage(1); }}
             changeSort={key => {
               setSort({ key, direction: sort.key === key && sort.direction === "asc" ? "desc" : "asc" });

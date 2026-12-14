@@ -1,28 +1,20 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
-import { Link, Navigate, useLocation, useParams } from "react-router-dom";
+import { Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
-import { db, functions } from "../../firebase";
+import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsWebsiteAnalytics from "./TalkToUsWebsiteAnalytics";
 import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
-import "./talkToUsDev.css";
+import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
 import TalkToUsOverview from "./TalkToUsOverview";
 
-const formatDate = new Intl.DateTimeFormat("en-ZA", {
-  timeZone: "Africa/Johannesburg", dateStyle: "medium", timeStyle: "short",
-});
 const reasons = {
   discussion: "Request a discussion", demo: "Request an iREPS demonstration",
   question: "Ask a question", feedback: "Provide feedback",
   partnership: "Explore a business partnership", other: "Other",
 };
-
-function dateText(timestamp) {
-  return timestamp ? formatDate.format(timestamp.toDate()) : "";
-}
 
 function useRows(factory) {
   const [rows, setRows] = useState(null);
@@ -46,19 +38,6 @@ function enquiryLink(id) {
   return `${registerPath}?enquiry=${encodeURIComponent(id)}`;
 }
 
-function Summary({ items }) {
-  return (
-    <div className="talk-to-us-metrics">
-      {items.map(([label, value]) => (
-        <section className="panel" key={label}>
-          <span>{label}</span>
-          <strong>{value ?? "NAv"}</strong>
-        </section>
-      ))}
-    </div>
-  );
-}
-
 function usePersonalAlerts(uid) {
   const [alerts, setAlerts] = useState(null);
   const [error, setError] = useState(false);
@@ -69,40 +48,16 @@ function usePersonalAlerts(uid) {
         .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
     }, () => { setError(true); setAlerts(null); }), [uid]);
 
-  return { alerts, error, setError };
+  return { alerts, error };
 }
 
-function NotificationDelivery({ uid }) {
-  const { alerts, error, setError } = usePersonalAlerts(uid);
-  async function markRead(id) {
-    try {
-      await httpsCallable(functions, "markTalkToUsDevAlertRead")({ id });
-      setError(false);
-    } catch {
-      setError(true);
-    }
-  }
-
-  return (
-    <>
-      <Summary items={[["In-app", alerts?.length], ["Unread", alerts?.filter(alert => !alert.readAt).length]]} />
-      <section className="panel">
-        <h2>Delivery register</h2>
-        {error && <p role="alert">Notifications are unavailable.</p>}
-        {!error && alerts === null && <p role="status">Loading notifications…</p>}
-        {alerts?.length === 0 && <p>No notifications yet.</p>}
-        {alerts?.length > 0 && <ul className="talk-to-us-feed">
-          {alerts.map(alert => (
-            <li key={alert.id}>
-              <Link to={enquiryLink(alert.enquiryId)}>{alert.title} · {alert.reason}</Link>
-              <time>{dateText(alert.createdAt)} SAST</time>
-              {!alert.readAt && <button type="button" onClick={() => markRead(alert.id)}>Mark read</button>}
-            </li>
-          ))}
-        </ul>}
-      </section>
-    </>
-  );
+function NotificationDeliveryView({ uid }) {
+  const { alerts, error } = usePersonalAlerts(uid);
+  const records = alerts?.map(alert => ({
+    id: alert.id, enquiryId: alert.enquiryId, createdAt: alert.createdAt, channel: "In-app",
+    outcome: "Available", recipient: "Signed-in recipient", attempts: null,
+  }));
+  return <TalkToUsNotificationDelivery records={records} error={error} availableChannels={["In-app"]} reasons={reasons} />;
 }
 
 function enquiryQuery() {
@@ -144,10 +99,5 @@ export default function TalkToUsDevPage() {
   if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") return <RegisterView uid={uid} />;
 
-  return (
-    <div className="talk-to-us-module">
-      <h1>{active.label}</h1>
-      {view === "notification-delivery" && <NotificationDelivery uid={uid} />}
-    </div>
-  );
+  return <NotificationDeliveryView uid={uid} />;
 }
