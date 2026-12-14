@@ -51,6 +51,8 @@ export default function IrepsTable({
   showLoadingSpinner = false,
   loadingText = "Loading…",
   toolbar = null,
+  showRowCount = true,
+  showClearFilters = true,
   columnControls = null,
   onRowsShown = null,
   filters: controlledFilters,
@@ -247,6 +249,7 @@ export default function IrepsTable({
   const pagination = (
     <Pagination
       filtersOn={filtersOn}
+      showClearFilters={showClearFilters}
       onClear={() => {
         setFilters({});
         onClearFilters?.();
@@ -269,9 +272,11 @@ export default function IrepsTable({
       <div style={styles.toolbar}>
         <strong>{title}</strong>
         {loading && showLoadingSpinner && sorted.length > 0 ? <LoadingIndicator>{loadingText}</LoadingIndicator> : null}
-        <span style={{ ...styles.muted, marginLeft: "auto" }} aria-live="polite">
-          {sorted.length} of {rows.length} rows
-        </span>
+        {showRowCount && (
+          <span style={{ ...styles.muted, marginLeft: "auto" }} aria-live="polite">
+            {sorted.length} of {rows.length} rows
+          </span>
+        )}
         {toolbar}
         <DownloadButtons
           registryName={typeof title === "string" ? title : (downloads.registryName || "Rows")}
@@ -499,7 +504,7 @@ export function IrepsTableFilterSelect({ value, onChange, children, style, ...pr
   return <select {...props} value={value ?? "ALL"} onChange={event => onChange(event.target.value)} style={{ ...styles.filter, ...style }}>{children}</select>;
 }
 
-function Pagination({ page, pageSize, totalPages, totalRows, onPage, onPageSize, filtersOn, onClear }) {
+function Pagination({ page, pageSize, totalPages, totalRows, onPage, onPageSize, filtersOn, onClear, showClearFilters }) {
   const first = totalRows === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, totalRows);
 
@@ -510,7 +515,7 @@ function Pagination({ page, pageSize, totalPages, totalRows, onPage, onPageSize,
       </span>
 
       <div style={styles.filterAndSize}>
-        <button type="button" style={styles.clearButton} disabled={!filtersOn} onClick={onClear}>Clear Filters</button>
+        {showClearFilters && <button type="button" style={styles.clearButton} disabled={!filtersOn} onClick={onClear}>Clear Filters</button>}
         <label style={styles.pageSize}>
         Rows per page
         <select

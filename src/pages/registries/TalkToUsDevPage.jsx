@@ -4,7 +4,7 @@ import { httpsCallable } from "firebase/functions";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db, functions } from "../../firebase";
-import IrepsTable, { IrepsTableFilterInput, IrepsTableFilterSelect } from "../../components/table/IrepsTable";
+import IrepsTable from "../../components/table/IrepsTable";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import "./talkToUsDev.css";
 
@@ -171,49 +171,27 @@ function Summary({ items }) {
 function EnquiryRegister({ rows, error }) {
   const [params] = useSearchParams();
   const selected = params.get("enquiry");
-  const [search, setSearch] = useState("");
-  const [reason, setReason] = useState("");
-  const [content, setContent] = useState("");
-  const needle = search.trim().toLowerCase();
-  const matching = rows?.filter(row =>
-    (!reason || row.reasonCode === reason)
-    && (!content || contentKind(row) === content)
-    && (!needle || [row.id, `${row.name} ${row.surname}`, row.organisation, row.email, reasons[row.reasonCode]]
-      .some(value => value?.toLowerCase().includes(needle)))
-  );
-
   return (
     <>
       <Summary items={[
-        ["Accepted enquiries", matching?.length],
-        ["With voice clip", matching?.filter(row => row.voiceClip).length],
-        ["Contact only", matching?.filter(row => contentKind(row) === "Contact only").length],
+        ["Accepted enquiries", rows?.length],
+        ["With voice clip", rows?.filter(row => row.voiceClip).length],
+        ["Contact only", rows?.filter(row => contentKind(row) === "Contact only").length],
       ]} />
       <section className="panel">
         {error ? <p role="alert">The enquiry register is unavailable.</p> : (
           <IrepsTable
             title="Submitted enquiries"
             columns={enquiryColumns}
-            rows={matching ?? []}
+            rows={rows ?? []}
             loading={rows === null}
             showLoadingSpinner
             loadingText="Loading enquiries…"
             emptyText="No enquiries found."
             defaultSort={{ key: "received", direction: "desc" }}
             maxHeight="34rem"
-            resetPageKey={JSON.stringify([search, reason, content])}
-            toolbar={<div className="talk-to-us-filters">
-              <IrepsTableFilterInput aria-label="Search enquiries" placeholder="Search name, organisation or ID" value={search} onChange={setSearch} />
-              <IrepsTableFilterSelect aria-label="Enquiry reason" value={reason} onChange={setReason}>
-                <option value="">All reasons</option>
-                {Object.entries(reasons).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-              </IrepsTableFilterSelect>
-              <IrepsTableFilterSelect aria-label="Message and voice content" value={content} onChange={setContent}>
-                <option value="">All content</option>
-                {["Text only", "Voice only", "Text and voice", "Contact only"].map(kind => <option key={kind}>{kind}</option>)}
-              </IrepsTableFilterSelect>
-              <button type="button" disabled={!search && !reason && !content} onClick={() => { setSearch(""); setReason(""); setContent(""); }}>Clear filters</button>
-            </div>}
+            showRowCount={false}
+            showClearFilters={false}
           />
         )}
       </section>
