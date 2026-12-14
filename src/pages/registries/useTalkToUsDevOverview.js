@@ -5,7 +5,7 @@ import { functions } from "../../firebase";
 export default function useTalkToUsDevOverview(days, uid) {
   const [report, setReport] = useState(null);
   useEffect(() => {
-    if (!uid || functions.app.options.projectId !== "ireps2") return;
+    if (!uid) return;
     const read = httpsCallable(functions, "readTalkToUsDevVisits", { timeout: 30_000 });
     let closed = false;
     let pending = false;

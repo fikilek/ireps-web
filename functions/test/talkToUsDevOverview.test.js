@@ -5,6 +5,17 @@ import { overviewReportRequests, overviewReportResult } from "../talkToUs/devVis
 const headers = (...names) => names.map(name => ({ name }));
 const row = (...values) => ({ metricValues: values.map(value => ({ value })) });
 
+test("public traffic requests are scoped to ireps.co.za", () => {
+  const publicHosts = ["ireps.co.za"];
+  const { totals, daily, door, screens } = overviewReportRequests(7, publicHosts);
+  for (const request of [totals, daily, door, screens]) {
+    assert.deepEqual(request.dimensionFilter.andGroup.expressions[0].filter, {
+      fieldName: "hostName",
+      inListFilter: { values: publicHosts, caseSensitive: true },
+    });
+  }
+});
+
 test("overview requests use only the preview and approved screen pairs or the door event", () => {
   const { totals, daily, door, screens } = overviewReportRequests(30);
   for (const request of [totals, daily, door, screens]) {

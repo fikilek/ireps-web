@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { db } from "../../firebase";
 import { talkToUsBase } from "./talkToUsNavigation";
 import { Icon, Metric, ManagementPanel, Empty, ReportingPeriod } from "./TalkToUsManagementParts";
 import { inPeriod, periodBounds, receiptLabel, formatNumber, dateLabel } from "./talkToUsReporting";
@@ -62,7 +63,7 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
         </div>
       </header>
       <ReportingPeriod period={period} setPeriod={setPeriod} />
-      <div className="notice"><Icon name="info" /><span>Website statistics use GA4 data from the DEV preview. Recent activity may take time to appear. Enquiry data is supplied by Firestore.</span></div>
+      <div className="notice"><Icon name="info" /><span>Website statistics use GA4 data from {db.app.options.projectId === "ireps2" ? "the DEV preview" : "ireps.co.za"}. Recent activity may take time to appear. Enquiry data is supplied by Firestore.</span></div>
       <div className="metrics">
         {websiteMetrics.map(([label, icon, source, key]) => <Metric key={key} label={label} icon={icon} source={source} value={report?.[key]} />)}
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />

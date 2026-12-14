@@ -1,14 +1,18 @@
 import { applicationDefault } from "firebase-admin/app";
 import { logger } from "firebase-functions";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { defineString } from "firebase-functions/params";
 import { devPreviewHosts } from "./devPreviewHosts.js";
 import { requireTalkToUsSmars } from "./devRead.js";
 
-const propertyId = "569543150";
-const reportingAccount = "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com";
-const previewHostFilter = {
-  filter: { fieldName: "hostName", inListFilter: { values: devPreviewHosts, caseSensitive: true } },
+const devReportSource = {
+  propertyId: "569543150",
+  reportingAccount: "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com",
+  hosts: devPreviewHosts,
 };
+const publicProperty = defineString("TALK_TO_US_PUBLIC_GA4_PROPERTY_ID", { default: "" });
+const publicReader = defineString("TALK_TO_US_PUBLIC_GA4_READER", { default: "" });
+const publicHosts = ["ireps.co.za"];
 const reportingZone = "Africa/Johannesburg";
 const daysAllowed = [1, 7, 30];
 const dateKey = new Intl.DateTimeFormat("en-ZA", {
@@ -21,14 +25,27 @@ function exact(fieldName, value) {
   return { filter: { fieldName, stringFilter: { matchType: "EXACT", caseSensitive: true, value } } };
 }
 
-export function visitReportRequest(days) {
+function hostFilter(hosts) {
+  return { filter: { fieldName: "hostName", inListFilter: { values: hosts, caseSensitive: true } } };
+}
+
+function reportSource(project) {
+  if (project === "ireps2") return devReportSource;
+  const propertyId = publicProperty.value();
+  const reportingAccount = publicReader.value();
+  if (!/^\d+$/u.test(propertyId) || propertyId === devReportSource.propertyId ||
+      !/^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/u.test(reportingAccount)) return null;
+  return { propertyId, reportingAccount, hosts: publicHosts };
+}
+
+export function visitReportRequest(days, hosts = devPreviewHosts) {
   if (!daysAllowed.includes(days)) throw new HttpsError("invalid-argument", "Select an available reporting period.");
   return {
     dateRanges: [{ startDate: days === 1 ? "today" : `${days - 1}daysAgo`, endDate: "today" }],
     metrics: [{ name: "sessions" }],
     dimensionFilter: {
       andGroup: {
-        expressions: [previewHostFilter, exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
+        expressions: [hostFilter(hosts), exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
       },
     },
   };
@@ -59,9 +76,10 @@ function allOf(...expressions) {
   return { andGroup: { expressions } };
 }
 
-export function overviewReportRequests(days) {
-  const { dateRanges } = visitReportRequest(days);
-  const pageFilter = allOf(previewHostFilter, exact("eventName", "page_view"), {
+export function overviewReportRequests(days, hosts = devPreviewHosts) {
+  const { dateRanges } = visitReportRequest(days, hosts);
+  const host = hostFilter(hosts);
+  const pageFilter = allOf(host, exact("eventName", "page_view"), {
     orGroup: { expressions: trackedScreens.map(([path, title]) => allOf(exact("pagePath", path), exact("pageTitle", title))) },
   });
 
@@ -77,7 +95,7 @@ export function overviewReportRequests(days) {
     },
     door: {
       dateRanges, metrics: [{ name: "sessions" }],
-      dimensionFilter: allOf(previewHostFilter, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
+      dimensionFilter: allOf(host, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
     },
   };
 }
@@ -155,7 +173,7 @@ async function postJson(url, token, payload) {
   return response.json();
 }
 
-async function readToken() {
+async function readToken(reportingAccount) {
   if (readerToken?.expires > Date.now() + 30_000) return readerToken.value;
   const runtime = await applicationDefault().getAccessToken();
   const url = `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${reportingAccount}:generateAccessToken`;
@@ -167,42 +185,44 @@ async function readToken() {
   return readerToken.value;
 }
 
-async function runReport(token, payload) {
+async function runReport(propertyId, token, payload) {
   const url = "https://analyticsdata.googleapis.com/v1beta/properties/" + propertyId + ":runReport";
   return postJson(url, token, payload);
 }
 
-async function readOverview(requests) {
-  const token = await readToken();
+async function readOverview(source, requests) {
+  const token = await readToken(source.reportingAccount);
   const results = await Promise.all(Object.entries(requests).map(async ([key, request]) => {
     try {
-      return [key, await runReport(token, request)];
+      return [key, await runReport(source.propertyId, token, request)];
     } catch (error) {
-      logger.warn("DEV Overview GA4 report unavailable", { report: key, reason: error.message });
+      logger.warn("Talk to Us Overview GA4 report unavailable", { report: key, reason: error.message });
       return [key, null];
     }
   }));
   return overviewReportResult(Object.fromEntries(results));
 }
 
-async function readVisits(payload) {
-  const body = await runReport(await readToken(), payload);
+async function readVisits(source, payload) {
+  const token = await readToken(source.reportingAccount);
+  const body = await runReport(source.propertyId, token, payload);
   return { count: visitReportCount(body), retrievedAt: new Date().toISOString() };
 }
 
 export const readTalkToUsDevVisits = onCall({ maxInstances: 2, concurrency: 4, timeoutSeconds: 25 }, async request => {
-  if (process.env.GCLOUD_PROJECT !== "ireps2") throw new HttpsError("unavailable", "Website statistics are unavailable.");
   await requireTalkToUsSmars(request.auth?.uid);
+  const source = reportSource(process.env.GCLOUD_PROJECT);
+  if (!source) throw new HttpsError("unavailable", "Website statistics are unavailable.");
   const days = request.data?.days;
   const overview = request.data?.report === "overview";
-  const payload = overview ? overviewReportRequests(days) : visitReportRequest(days);
+  const payload = overview ? overviewReportRequests(days, source.hosts) : visitReportRequest(days, source.hosts);
   const cacheKey = overview ? "overview:" + days : days;
   const now = Date.now();
   const date = dateKey.format(new Date(now));
   let entry = reports.get(cacheKey);
   if (entry?.date !== date || entry.expires <= now) {
-    const result = (overview ? readOverview(payload) : readVisits(payload)).catch(error => {
-      logger.warn("DEV TalkToUs visit report unavailable", { reason: error.message });
+    const result = (overview ? readOverview(source, payload) : readVisits(source, payload)).catch(error => {
+      logger.warn("Talk to Us visit report unavailable", { reason: error.message });
       return overview ? overviewReportResult({}) : { count: null, retrievedAt: null };
     });
     entry = { date, expires: now + 45_000, result };
