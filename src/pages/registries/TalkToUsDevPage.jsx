@@ -174,9 +174,12 @@ function EnquiryRegister({ rows, error }) {
   return (
     <>
       <Summary items={[
+        ["Website users", null],
+        ["Sessions", null],
+        ["Page views", null],
+        ["TalkToUs visits", null],
         ["Accepted enquiries", rows?.length],
-        ["With voice clip", rows?.filter(row => row.voiceClip).length],
-        ["Contact only", rows?.filter(row => contentKind(row) === "Contact only").length],
+        ["Voice attachments", rows?.filter(row => row.voiceClip).length],
       ]} />
       <section className="panel">
         {error ? <p role="alert">The enquiry register is unavailable.</p> : (
@@ -200,15 +203,15 @@ function EnquiryRegister({ rows, error }) {
   );
 }
 
-function EnquiryActivity({ rows, error, overview = false }) {
+function EnquiryActivity({ rows, error }) {
   return (
     <section className="panel">
-      <h2>{overview ? "Recent enquiries" : "Operational activity"}</h2>
+      <h2>Operational activity</h2>
       {error && <p role="alert">The enquiry register is unavailable.</p>}
       {!error && rows === null && <p role="status">Loading enquiries…</p>}
       {rows?.length === 0 && <p>No enquiries yet.</p>}
       {rows?.length > 0 && <ul className="talk-to-us-feed">
-        {(overview ? rows.slice(0, 5) : rows).map(row => (
+        {rows.map(row => (
           <li key={row.id}>
             <Link to={enquiryLink(row.id)}>{reasons[row.reasonCode]}</Link>
             <span>{row.organisation}</span>
@@ -216,7 +219,6 @@ function EnquiryActivity({ rows, error, overview = false }) {
           </li>
         ))}
       </ul>}
-      {overview && <Link to={registerPath}>View full register</Link>}
     </section>
   );
 }
@@ -277,20 +279,10 @@ function enquiryQuery() {
 
 function EnquiryView({ view }) {
   const { rows, error } = useRows(enquiryQuery);
-  if (view === "enquiry-register") return <EnquiryRegister rows={rows} error={error} />;
-  if (view === "activity") return <EnquiryActivity rows={rows} error={error} />;
-
-  return (
-    <>
-      <Summary items={[
-        ["Website users", null], ["Sessions", null], ["Page views", null], ["TalkToUs visits", null],
-        ["Accepted enquiries", rows?.length], ["Voice attachments", rows?.filter(row => row.voiceClip).length],
-      ]} />
-      <EnquiryActivity rows={rows} error={error} overview />
-    </>
-  );
+  return view === "activity"
+    ? <EnquiryActivity rows={rows} error={error} />
+    : <EnquiryRegister rows={rows} error={error} />;
 }
-
 export default function TalkToUsDevPage() {
   const { uid, profile } = useAuth();
   const { view } = useParams();
@@ -305,7 +297,7 @@ export default function TalkToUsDevPage() {
       <h1>{active.label}</h1>
       {view === "notification-delivery" && <NotificationDelivery uid={uid} />}
       {view === "website-analytics" && <WebsiteAnalytics />}
-      {["overview", "enquiry-register", "activity"].includes(view) && <EnquiryView view={view} />}
+      {["enquiry-register", "activity"].includes(view) && <EnquiryView view={view} />}
     </div>
   );
 }
