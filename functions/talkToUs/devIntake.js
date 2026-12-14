@@ -9,7 +9,10 @@ import { devPreviewHosts } from "./devPreviewHosts.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
 
-const allowedOrigins = devPreviewHosts.map(host => `https://${host}`);
+const allowedOrigins = [
+  "https://ireps.co.za",
+  ...devPreviewHosts.map(host => `https://${host}`),
+];
 const devAppId = defineString("TALK_TO_US_DEV_APP_CHECK_APP_ID", { default: "" });
 
 const fields = new Set(["fields", "submissionKey", "voiceClip"]);
@@ -55,7 +58,7 @@ export const submitTalkToUsDev = onRequest({
     return;
   }
   if (request.method !== "POST" || !allowedOrigins.includes(request.get("Origin"))) {
-    response.status(403).json({ error: "DEV intake is restricted to the website preview." });
+    response.status(403).json({ error: "DEV intake is restricted to approved website origins." });
     return;
   }
 
@@ -63,7 +66,7 @@ export const submitTalkToUsDev = onRequest({
     const token = request.get("X-Firebase-AppCheck");
     if (!token || (await getAppCheck().verifyToken(token)).appId !== devAppId.value()) throw new Error("app");
   } catch {
-    response.status(403).json({ error: "The preview could not be verified." });
+    response.status(403).json({ error: "The website request could not be verified." });
     return;
   }
 
