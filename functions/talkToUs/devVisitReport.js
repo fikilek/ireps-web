@@ -11,7 +11,10 @@ const devReportSource = {
   reportingAccount: "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com",
   hosts: [...devPreviewHosts, ...publicHosts],
 };
-const publicProperties = Object.freeze({ "ireps-test": "569701865", "ireps-5c3e9": "569623954" });
+const publicProperties = Object.freeze({
+  "ireps-test": { propertyId: "542439971", streamId: "16548807191" },
+  "ireps-5c3e9": { propertyId: "569623954" },
+});
 const publicReader = defineString("TALK_TO_US_PUBLIC_GA4_READER", { default: "" });
 const reportingZone = "Africa/Johannesburg";
 const daysAllowed = [1, 7, 30];
@@ -29,23 +32,27 @@ function hostFilter(hosts) {
   return { filter: { fieldName: "hostName", inListFilter: { values: hosts, caseSensitive: true } } };
 }
 
+function sourceFilter(hosts, streamId) {
+  const host = hostFilter(hosts);
+  return streamId ? allOf(host, exact("streamId", streamId)) : host;
+}
+
 export function reportSource(project, reportingAccount = publicReader.value()) {
   if (project === "ireps2") return devReportSource;
   if (!Object.hasOwn(publicProperties, project)) return null;
-  const propertyId = publicProperties[project];
   if (!/^[a-z0-9-]+@/u.test(reportingAccount) ||
       !reportingAccount.endsWith(`@${project}.iam.gserviceaccount.com`)) return null;
-  return { propertyId, reportingAccount, hosts: publicHosts };
+  return { ...publicProperties[project], reportingAccount, hosts: publicHosts };
 }
 
-export function visitReportRequest(days, hosts = devPreviewHosts) {
+export function visitReportRequest(days, hosts = devPreviewHosts, streamId) {
   if (!daysAllowed.includes(days)) throw new HttpsError("invalid-argument", "Select an available reporting period.");
   return {
     dateRanges: [{ startDate: days === 1 ? "today" : `${days - 1}daysAgo`, endDate: "today" }],
     metrics: [{ name: "sessions" }],
     dimensionFilter: {
       andGroup: {
-        expressions: [hostFilter(hosts), exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
+        expressions: [sourceFilter(hosts, streamId), exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
       },
     },
   };
@@ -76,10 +83,10 @@ function allOf(...expressions) {
   return { andGroup: { expressions } };
 }
 
-export function overviewReportRequests(days, hosts = devPreviewHosts) {
+export function overviewReportRequests(days, hosts = devPreviewHosts, streamId) {
   const { dateRanges } = visitReportRequest(days, hosts);
-  const host = hostFilter(hosts);
-  const pageFilter = allOf(host, exact("eventName", "page_view"), {
+  const source = sourceFilter(hosts, streamId);
+  const pageFilter = allOf(source, exact("eventName", "page_view"), {
     orGroup: { expressions: trackedScreens.map(([path, title]) => allOf(exact("pagePath", path), exact("pageTitle", title))) },
   });
 
@@ -95,7 +102,7 @@ export function overviewReportRequests(days, hosts = devPreviewHosts) {
     },
     door: {
       dateRanges, metrics: [{ name: "sessions" }],
-      dimensionFilter: allOf(host, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
+      dimensionFilter: allOf(source, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
     },
   };
 }
@@ -215,7 +222,9 @@ export const readTalkToUsDevVisits = onCall({ maxInstances: 2, concurrency: 4, t
   if (!source) throw new HttpsError("unavailable", "Website statistics are unavailable.");
   const days = request.data?.days;
   const overview = request.data?.report === "overview";
-  const payload = overview ? overviewReportRequests(days, source.hosts) : visitReportRequest(days, source.hosts);
+  const payload = overview
+    ? overviewReportRequests(days, source.hosts, source.streamId)
+    : visitReportRequest(days, source.hosts, source.streamId);
   const cacheKey = overview ? "overview:" + days : days;
   const now = Date.now();
   const date = dateKey.format(new Date(now));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { overviewReportRequests, overviewReportResult, reportSource } from "../talkToUs/devVisitReport.js";
+import { overviewReportRequests, overviewReportResult, reportSource, visitReportRequest } from "../talkToUs/devVisitReport.js";
 
 const headers = (...names) => names.map(name => ({ name }));
 const row = (...values) => ({ metricValues: values.map(value => ({ value })) });
@@ -10,11 +10,26 @@ test("each environment reads its own GA4 property", () => {
   const liveReader = "website-analytics@ireps-5c3e9.iam.gserviceaccount.com";
   assert.equal(reportSource("ireps2", "").propertyId, "569543150");
   assert.ok(reportSource("ireps2", "").hosts.includes("ireps.co.za"));
-  assert.equal(reportSource("ireps-test", testReader).propertyId, "569701865");
+  assert.equal(reportSource("ireps-test", testReader).propertyId, "542439971");
+  assert.equal(reportSource("ireps-test", testReader).streamId, "16548807191");
   assert.equal(reportSource("ireps-5c3e9", liveReader).propertyId, "569623954");
   assert.equal(reportSource("ireps-test", liveReader), null);
   assert.equal(reportSource("ireps-5c3e9", testReader), null);
   assert.equal(reportSource("unknown", testReader), null);
+});
+
+test("all TEST reporting reads only the public website stream", () => {
+  const { hosts, streamId } = reportSource("ireps-test", "website-analytics@ireps-test.iam.gserviceaccount.com");
+  const requests = Object.values(overviewReportRequests(7, hosts, streamId));
+  requests.push(visitReportRequest(7, hosts, streamId));
+  for (const request of requests) {
+    const filters = request.dimensionFilter.andGroup.expressions[0].andGroup.expressions;
+    assert.deepEqual(filters[0].filter.inListFilter.values, ["ireps.co.za"]);
+    assert.deepEqual(filters[1].filter, {
+      fieldName: "streamId",
+      stringFilter: { matchType: "EXACT", caseSensitive: true, value: "16548807191" },
+    });
+  }
 });
 
 test("public traffic requests are scoped to ireps.co.za", () => {
