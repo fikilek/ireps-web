@@ -1,5 +1,5 @@
 /* Scoped visual rules from the approved TalkToUs management UI v0.2. */
-.talk-to-us-overview {
+.talk-to-us-management {
   --nav: #0f172a;
   --bg: #f8fafc;
   --ink: #0b1739;
@@ -12,37 +12,37 @@
   --shadow: 0 3px 14px #0f172a07;
 }
 
-.talk-to-us-overview {
+.talk-to-us-management {
   background: var(--bg);
   color: var(--ink);
   font: 14px/1.45 'Segoe UI',Arial,sans-serif;
 }
 
-.talk-to-us-overview h1, .talk-to-us-overview h2, .talk-to-us-overview h3, .talk-to-us-overview p {
+.talk-to-us-management h1, .talk-to-us-management h2, .talk-to-us-management h3, .talk-to-us-management p {
   margin: 0;
 }
 
-.talk-to-us-overview h1 {
+.talk-to-us-management h1 {
   font-size: 32px;
   letter-spacing: -1.1px;
   line-height: 1.12;
 }
 
-.talk-to-us-overview h2 {
+.talk-to-us-management h2 {
   font-size: 17px;
   letter-spacing: -.25px;
 }
 
-.talk-to-us-overview h3 {
+.talk-to-us-management h3 {
   font-size: 14px;
 }
 
-.talk-to-us-overview small, .talk-to-us-overview .small {
+.talk-to-us-management small, .talk-to-us-management .small {
   font-size: 12px;
   color: var(--muted);
 }
 
-.talk-to-us-overview .ico {
+.talk-to-us-management .ico {
   width: 18px;
   height: 18px;
   vertical-align: middle;
@@ -54,7 +54,7 @@
   stroke-linejoin: round;
 }
 
-.talk-to-us-overview .header {
+.talk-to-us-management .header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -62,7 +62,7 @@
   margin: 0 0 17px;
 }
 
-.talk-to-us-overview .eyebrow {
+.talk-to-us-management .eyebrow {
   font-size: 10px;
   font-weight: 850;
   color: var(--blue);
@@ -71,14 +71,14 @@
   margin-bottom: 7px;
 }
 
-.talk-to-us-overview .header p {
+.talk-to-us-management .header p {
   margin-top: 7px;
   color: var(--muted);
   font-size: 13px;
   max-width: 720px;
 }
 
-.talk-to-us-overview .btn {
+.talk-to-us-management .btn {
   border: 1px solid #cfd9e8;
   color: #263650;
   background: #fff;
@@ -94,22 +94,22 @@
   white-space: nowrap;
 }
 
-.talk-to-us-overview .btn:hover {
+.talk-to-us-management .btn:hover {
   background: #f5f9ff;
   border-color: #9ab9e8;
 }
 
-.talk-to-us-overview .btn.blue {
+.talk-to-us-management .btn.blue {
   background: var(--blue2);
   border-color: var(--blue2);
   color: white;
 }
 
-.talk-to-us-overview .btn.blue:hover {
+.talk-to-us-management .btn.blue:hover {
   background: #174fc4;
 }
 
-.talk-to-us-overview .btn.link {
+.talk-to-us-management .btn.link {
   background: transparent;
   border: 0;
   color: var(--blue);
@@ -117,7 +117,7 @@
   min-height: 0;
 }
 
-.talk-to-us-overview .filters {
+.talk-to-us-management .filters {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -130,7 +130,7 @@
   box-shadow: var(--shadow);
 }
 
-.talk-to-us-overview .period {
+.talk-to-us-management .period {
   display: flex;
   gap: 3px;
   background: #f1f5f9;
@@ -139,7 +139,7 @@
   padding: 3px;
 }
 
-.talk-to-us-overview .period button {
+.talk-to-us-management .period button {
   border: 0;
   background: transparent;
   border-radius: 6px;
@@ -149,13 +149,13 @@
   font-size: 12px;
 }
 
-.talk-to-us-overview .period button.active {
+.talk-to-us-management .period button.active {
   background: white;
   color: var(--blue);
   box-shadow: 0 1px 4px #0f172a12;
 }
 
-.talk-to-us-overview .period-desc {
+.talk-to-us-management .period-desc {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -163,11 +163,11 @@
   color: var(--muted);
 }
 
-.talk-to-us-overview .spacer {
+.talk-to-us-management .spacer {
   flex: 1;
 }
 
-.talk-to-us-overview .panel {
+.talk-to-us-management .panel {
   min-width: 0;
   border: 1px solid var(--border);
   background: white;
@@ -176,7 +176,7 @@
   box-shadow: var(--shadow);
 }
 
-.talk-to-us-overview .paneltop {
+.talk-to-us-management .paneltop {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -184,13 +184,13 @@
   margin-bottom: 14px;
 }
 
-.talk-to-us-overview .paneltop p {
+.talk-to-us-management .paneltop p {
   font-size: 11px;
   color: var(--muted);
   margin-top: 3px;
 }
 
-.talk-to-us-overview .source {
+.talk-to-us-management .source {
   font-size: 10px;
   color: #64748b;
   border: 1px solid #d8e1ed;
@@ -201,14 +201,14 @@
   font-weight: 700;
 }
 
-.talk-to-us-overview .metrics {
+.talk-to-us-management .metrics {
   display: grid;
   grid-template-columns: repeat(6,minmax(0,1fr));
   gap: 11px;
   margin-bottom: 14px;
 }
 
-.talk-to-us-overview .metric {
+.talk-to-us-management .metric {
   background: white;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -217,21 +217,21 @@
   min-width: 0;
 }
 
-.talk-to-us-overview .metric .row {
+.talk-to-us-management .metric .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 5px;
 }
 
-.talk-to-us-overview .metric .mini {
+.talk-to-us-management .metric .mini {
   color: var(--muted);
   font-size: 11px;
   font-weight: 650;
   line-height: 1.25;
 }
 
-.talk-to-us-overview .metric .tileico {
+.talk-to-us-management .metric .tileico {
   width: 27px;
   height: 27px;
   display: grid;
@@ -242,22 +242,22 @@
   flex: none;
 }
 
-.talk-to-us-overview .metric .tileico.teal {
+.talk-to-us-management .metric .tileico.teal {
   background: #dff7f4;
   color: #087e75;
 }
 
-.talk-to-us-overview .metric .tileico.orange {
+.talk-to-us-management .metric .tileico.orange {
   background: #fff0e7;
   color: #be5812;
 }
 
-.talk-to-us-overview .metric .tileico .ico {
+.talk-to-us-management .metric .tileico .ico {
   width: 15px;
   height: 15px;
 }
 
-.talk-to-us-overview .metric strong {
+.talk-to-us-management .metric strong {
   display: block;
   font-size: 29px;
   letter-spacing: -.7px;
@@ -266,38 +266,38 @@
   font-variant-numeric: tabular-nums;
 }
 
-.talk-to-us-overview .metric .foot {
+.talk-to-us-management .metric .foot {
   font-size: 10px;
   color: #64748b;
   line-height: 1.25;
 }
 
-.talk-to-us-overview .grid2 {
+.talk-to-us-management .grid2 {
   display: grid;
   grid-template-columns: minmax(0,1.65fr) minmax(0,1fr);
   gap: 14px;
   margin-bottom: 14px;
 }
 
-.talk-to-us-overview .barrow {
+.talk-to-us-management .barrow {
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
   gap: 3px 10px;
   margin: 10px 0;
 }
 
-.talk-to-us-overview .barrow .label {
+.talk-to-us-management .barrow .label {
   font-size: 12px;
   color: #263650;
   white-space: normal;
 }
 
-.talk-to-us-overview .barrow b {
+.talk-to-us-management .barrow b {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.talk-to-us-overview .track {
+.talk-to-us-management .track {
   height: 7px;
   grid-column: 1/-1;
   background: #eef2f7;
@@ -305,13 +305,13 @@
   overflow: hidden;
 }
 
-.talk-to-us-overview .fill {
+.talk-to-us-management .fill {
   height: 100%;
   border-radius: 4px;
   background: var(--teal);
 }
 
-.talk-to-us-overview .subtle {
+.talk-to-us-management .subtle {
   background: #f8fafc;
   border: 1px solid #e1e8f0;
   border-radius: 9px;
@@ -320,7 +320,7 @@
   font-size: 11px;
 }
 
-.talk-to-us-overview .notice {
+.talk-to-us-management .notice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -333,12 +333,12 @@
   color: #445674;
 }
 
-.talk-to-us-overview .notice .ico {
+.talk-to-us-management .notice .ico {
   width: 15px;
   height: 15px;
 }
 
-.talk-to-us-overview .feedrow {
+.talk-to-us-management .feedrow {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -346,11 +346,11 @@
   border-bottom: 1px solid #e9eef5;
 }
 
-.talk-to-us-overview .feedrow:last-child {
+.talk-to-us-management .feedrow:last-child {
   border: 0;
 }
 
-.talk-to-us-overview .feedico {
+.talk-to-us-management .feedico {
   width: 31px;
   height: 31px;
   display: grid;
@@ -361,53 +361,53 @@
   flex: none;
 }
 
-.talk-to-us-overview .feedico.teal {
+.talk-to-us-management .feedico.teal {
   background: #dff7f4;
   color: #087e75;
 }
 
-.talk-to-us-overview .feedico.orange {
+.talk-to-us-management .feedico.orange {
   background: #fff0e7;
   color: #be5812;
 }
 
-.talk-to-us-overview .feedrow strong {
+.talk-to-us-management .feedrow strong {
   font-size: 12px;
   display: block;
 }
 
-.talk-to-us-overview .feedrow p {
+.talk-to-us-management .feedrow p {
   font-size: 11px;
   color: var(--muted);
   margin-top: 2px;
 }
 
-.talk-to-us-overview .feedrow time {
+.talk-to-us-management .feedrow time {
   font-size: 10px;
   color: var(--muted);
   white-space: nowrap;
   margin-left: auto;
 }
 
-.talk-to-us-overview .feedbody {
+.talk-to-us-management .feedbody {
   min-width: 0;
   flex: 1;
 }
 
-.talk-to-us-overview .empty {
+.talk-to-us-management .empty {
   padding: 38px 15px;
   text-align: center;
   color: var(--muted);
   font-size: 13px;
 }
 
-.talk-to-us-overview .empty .ico {
+.talk-to-us-management .empty .ico {
   width: 30px;
   height: 30px;
   margin-bottom: 8px;
 }
 
-.talk-to-us-overview .empty strong {
+.talk-to-us-management .empty strong {
   display: block;
   color: #334155;
   font-size: 15px;
@@ -415,76 +415,76 @@
 }
 
 @media (max-width:1150px) {
-  .talk-to-us-overview .metrics {
+  .talk-to-us-management .metrics {
     grid-template-columns: repeat(3,minmax(0,1fr));
   }
 
-  .talk-to-us-overview .grid2 {
+  .talk-to-us-management .grid2 {
     grid-template-columns: 1fr 1fr;
   }
 }
 
 @media (max-width:850px) {
-  .talk-to-us-overview .header {
+  .talk-to-us-management .header {
     flex-direction: column;
     gap: 10px;
   }
 
-  .talk-to-us-overview .grid2 {
+  .talk-to-us-management .grid2 {
     grid-template-columns: 1fr;
   }
 
-  .talk-to-us-overview .metrics {
+  .talk-to-us-management .metrics {
     grid-template-columns: repeat(3,minmax(0,1fr));
   }
 
-  .talk-to-us-overview .period-desc {
+  .talk-to-us-management .period-desc {
     flex-wrap: wrap;
   }
 
-  .talk-to-us-overview .filters>.spacer {
+  .talk-to-us-management .filters>.spacer {
     display: none;
   }
 
-  .talk-to-us-overview .filters {
+  .talk-to-us-management .filters {
     gap: 8px;
   }
 }
 
 @media (max-width:480px) {
-  .talk-to-us-overview .metrics {
+  .talk-to-us-management .metrics {
     grid-template-columns: repeat(2,minmax(0,1fr));
   }
 
-  .talk-to-us-overview .metric strong {
+  .talk-to-us-management .metric strong {
     font-size: 26px;
   }
 
-  .talk-to-us-overview .header h1 {
+  .talk-to-us-management .header h1 {
     font-size: 27px;
   }
 
-  .talk-to-us-overview .period button {
+  .talk-to-us-management .period button {
     padding: 6px 8px;
   }
 
-  .talk-to-us-overview .panel {
+  .talk-to-us-management .panel {
     padding: 13px;
   }
 
-  .talk-to-us-overview .source {
+  .talk-to-us-management .source {
     white-space: normal;
   }
 }
 
-.talk-to-us-overview {
+.talk-to-us-management {
   --table-text: #0f172a;
   --table-muted: #475569;
   --table-border: #e2e8f0;
   --table-head: #eef2ff;
 }
 
-.talk-to-us-overview .cell-control {
+.talk-to-us-management .cell-control {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -500,12 +500,12 @@
   text-decoration: none;
 }
 
-.talk-to-us-overview .cell-control .ico {
+.talk-to-us-management .cell-control .ico {
   width: 14px;
   height: 14px;
 }
 
-.talk-to-us-overview .cell-control:hover {
+.talk-to-us-management .cell-control:hover {
   background: #e0ebff;
   border-color: #8bafea;
 }

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { collection, doc, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db, functions } from "../../firebase";
-import IrepsTable from "../../components/table/IrepsTable";
+import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import "./talkToUsDev.css";
 import TalkToUsOverview from "./TalkToUsOverview";
@@ -20,66 +20,6 @@ const reasons = {
 
 function dateText(timestamp) {
   return timestamp ? formatDate.format(timestamp.toDate()) : "";
-}
-
-function VoiceClip({ enquiryId }) {
-  const [clip, setClip] = useState(null);
-  const [error, setError] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!clip) return;
-    const objectUrl = URL.createObjectURL(clip);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [clip]);
-
-  async function load() {
-    setLoading(true);
-    setError(false);
-    try {
-      const { data } = await httpsCallable(functions, "openTalkToUsDevVoice")({ enquiryId });
-      const bytes = Uint8Array.from(atob(data.data), letter => letter.charCodeAt(0));
-      setClip(new Blob([bytes], { type: data.contentType }));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <div>
-      {url ? <audio src={url} controls aria-label="Voice clip" /> :
-        <button type="button" disabled={loading} onClick={load}>Play voice clip</button>}
-      {error && <p role="alert">The voice clip could not be opened.</p>}
-    </div>
-  );
-}
-
-function EnquiryDetail({ id }) {
-  const [item, setItem] = useState(undefined);
-  const [error, setError] = useState(false);
-  useEffect(() => onSnapshot(doc(db, "talk_to_us_enquiries", id),
-    snapshot => setItem(snapshot.data() ?? null), () => setError(true)), [id]);
-  if (error) return <p role="alert">The enquiry could not be opened.</p>;
-  if (item === undefined) return <p role="status">Loading enquiry…</p>;
-  if (!item) return <p>Enquiry unavailable.</p>;
-  return (
-    <section className="panel">
-      <dl>
-        <dt>Received</dt><dd>{dateText(item.receivedAt)} SAST</dd>
-        <dt>Reason</dt><dd>{reasons[item.reasonCode]}</dd>
-        {item.otherReason && <><dt>Please specify</dt><dd>{item.otherReason}</dd></>}
-        <dt>Name</dt><dd>{item.name} {item.surname}</dd>
-        <dt>Municipality / Organisation</dt><dd>{item.organisation}</dd>
-        <dt>Email</dt><dd>{item.email}</dd>
-        {item.voiceCallNumber && <><dt>Voice-call number</dt><dd>{item.voiceCallNumber}</dd></>}
-        {item.whatsAppNumber && <><dt>WhatsApp number</dt><dd>{item.whatsAppNumber}</dd></>}
-        {item.message && <><dt>Message</dt><dd style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{item.message}</dd></>}
-      </dl>
-      {item.voiceClip && <VoiceClip enquiryId={id} />}
-    </section>
-  );
 }
 
 function useRows(factory) {
@@ -104,58 +44,6 @@ function enquiryLink(id) {
   return `${registerPath}?enquiry=${encodeURIComponent(id)}`;
 }
 
-function contentKind(item) {
-  if (item.message && item.voiceClip) return "Text and voice";
-  if (item.voiceClip) return "Voice only";
-  if (item.message) return "Text only";
-  return "Contact only";
-}
-
-const enquiryColumns = [
-  {
-    key: "received", label: "Enquiry / received",
-    value: row => row.receivedAt?.toMillis(),
-    render: row => <><Link to={enquiryLink(row.id)}>{row.id}</Link><small>{dateText(row.receivedAt)} SAST</small></>,
-  },
-  {
-    key: "visitor", label: "Visitor / organisation",
-    value: row => `${row.name} ${row.surname}`,
-    render: row => <><strong>{row.name} {row.surname}</strong><small>{row.organisation}</small></>,
-  },
-  { key: "reason", label: "Enquiry reason", value: row => reasons[row.reasonCode] },
-  { key: "content", label: "Message / voice", value: contentKind },
-];
-
-function EnquiryDrawer({ id }) {
-  const navigate = useNavigate();
-  const dialog = useRef(null);
-  useEffect(() => {
-    const previous = document.activeElement;
-    const element = dialog.current;
-    element.showModal();
-    return () => {
-      element.close();
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, []);
-
-  function close() {
-    navigate(registerPath, { replace: true });
-  }
-
-  return (
-    <dialog
-      ref={dialog}
-      className="talk-to-us-drawer"
-      aria-label="Enquiry details"
-      onCancel={event => { event.preventDefault(); close(); }}
-    >
-      <header><h2>Enquiry details</h2><button type="button" onClick={close} aria-label="Close enquiry details">Close</button></header>
-      <EnquiryDetail id={id} />
-    </dialog>
-  );
-}
-
 function Summary({ items }) {
   return (
     <div className="talk-to-us-metrics">
@@ -166,38 +54,6 @@ function Summary({ items }) {
         </section>
       ))}
     </div>
-  );
-}
-
-function EnquiryRegister({ rows, error }) {
-  const [params] = useSearchParams();
-  const selected = params.get("enquiry");
-  return (
-    <>
-      <Summary items={[
-        ["Accepted enquiries", rows?.length],
-        ["With voice clip", rows?.filter(row => row.voiceClip).length],
-        ["Contact only", rows?.filter(row => contentKind(row) === "Contact only").length],
-      ]} />
-      <section className="panel">
-        {error ? <p role="alert">The enquiry register is unavailable.</p> : (
-          <IrepsTable
-            title="Submitted enquiries"
-            columns={enquiryColumns}
-            rows={rows ?? []}
-            loading={rows === null}
-            showLoadingSpinner
-            loadingText="Loading enquiries…"
-            emptyText="No enquiries found."
-            defaultSort={{ key: "received", direction: "desc" }}
-            maxHeight="34rem"
-            showRowCount={false}
-            showClearFilters={false}
-          />
-        )}
-      </section>
-      {selected && /^[a-z0-9]{20}$/iu.test(selected) && <EnquiryDrawer id={selected} key={selected} />}
-    </>
   );
 }
 
@@ -280,11 +136,15 @@ function enquiryQuery() {
   return query(collection(db, "talk_to_us_enquiries"), orderBy("receivedAt", "desc"));
 }
 
-function EnquiryView({ view }) {
+function EnquiryView() {
   const { rows, error } = useRows(enquiryQuery);
-  return view === "activity"
-    ? <EnquiryActivity rows={rows} error={error} />
-    : <EnquiryRegister rows={rows} error={error} />;
+  return <EnquiryActivity rows={rows} error={error} />;
+}
+
+function RegisterView({ uid }) {
+  const { rows, error } = useRows(enquiryQuery);
+  const { alerts } = usePersonalAlerts(uid);
+  return <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink} />;
 }
 function OverviewView({ uid }) {
   const { rows, error } = useRows(enquiryQuery);
@@ -306,13 +166,14 @@ export default function TalkToUsDevPage() {
   }
 
   if (view === "overview") return <OverviewView uid={uid} />;
+  if (view === "enquiry-register") return <RegisterView uid={uid} />;
 
   return (
     <div className="talk-to-us-module">
       <h1>{active.label}</h1>
       {view === "notification-delivery" && <NotificationDelivery uid={uid} />}
       {view === "website-analytics" && <WebsiteAnalytics />}
-      {["enquiry-register", "activity"].includes(view) && <EnquiryView view={view} />}
+      {view === "activity" && <EnquiryView />}
     </div>
   );
 }
