@@ -6,8 +6,15 @@ test("visit reports request just the session count for the DEV TalkToUs page", (
   const report = visitReportRequest(7);
   assert.deepEqual(report.dateRanges, [{ startDate: "6daysAgo", endDate: "today" }]);
   assert.deepEqual(report.metrics, [{ name: "sessions" }]);
-  assert.deepEqual(report.dimensionFilter.andGroup.expressions.map(({ filter }) => [filter.fieldName, filter.stringFilter.matchType, filter.stringFilter.value]), [
-    ["hostName", "EXACT", "ireps-website--premises-review-5ghxhdzb.web.app"],
+  const [host, ...eventFilters] = report.dimensionFilter.andGroup.expressions;
+  assert.deepEqual(host.filter, {
+    fieldName: "hostName",
+    inListFilter: {
+      values: ["ireps-website--premises-review-5ghxhdzb.web.app", "ireps-website--ireps-website-preview-6w451kyz.web.app"],
+      caseSensitive: true,
+    },
+  });
+  assert.deepEqual(eventFilters.map(({ filter }) => [filter.fieldName, filter.stringFilter.matchType, filter.stringFilter.value]), [
     ["pagePath", "EXACT", "/talk-to-us"],
     ["eventName", "EXACT", "page_view"],
   ]);

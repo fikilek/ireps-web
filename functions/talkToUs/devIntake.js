@@ -5,10 +5,11 @@ import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
 import { devAlertChannels } from "./devChannels.js";
+import { devPreviewHosts } from "./devPreviewHosts.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
 
-const allowedOrigin = "https://ireps-website--premises-review-5ghxhdzb.web.app";
+const allowedOrigins = devPreviewHosts.map(host => `https://${host}`);
 const devAppId = defineString("TALK_TO_US_DEV_APP_CHECK_APP_ID", { default: "" });
 
 const fields = new Set(["fields", "submissionKey", "voiceClip"]);
@@ -44,7 +45,7 @@ async function readForm(request) {
 }
 
 export const submitTalkToUsDev = onRequest({
-  cors: [allowedOrigin],
+  cors: allowedOrigins,
   maxInstances: 2,
   concurrency: 4,
   timeoutSeconds: 45,
@@ -53,7 +54,7 @@ export const submitTalkToUsDev = onRequest({
     response.status(503).json({ error: "DEV intake is unavailable." });
     return;
   }
-  if (request.method !== "POST" || request.get("Origin") !== allowedOrigin) {
+  if (request.method !== "POST" || !allowedOrigins.includes(request.get("Origin"))) {
     response.status(403).json({ error: "DEV intake is restricted to the website preview." });
     return;
   }

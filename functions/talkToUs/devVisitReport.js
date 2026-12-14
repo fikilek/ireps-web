@@ -1,11 +1,14 @@
 import { applicationDefault } from "firebase-admin/app";
 import { logger } from "firebase-functions";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { devPreviewHosts } from "./devPreviewHosts.js";
 import { requireDevSmars } from "./devRead.js";
 
 const propertyId = "569543150";
 const reportingAccount = "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com";
-const previewHost = "ireps-website--premises-review-5ghxhdzb.web.app";
+const previewHostFilter = {
+  filter: { fieldName: "hostName", inListFilter: { values: devPreviewHosts, caseSensitive: true } },
+};
 const reportingZone = "Africa/Johannesburg";
 const daysAllowed = [1, 7, 30];
 const dateKey = new Intl.DateTimeFormat("en-ZA", {
@@ -25,7 +28,7 @@ export function visitReportRequest(days) {
     metrics: [{ name: "sessions" }],
     dimensionFilter: {
       andGroup: {
-        expressions: [exact("hostName", previewHost), exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
+        expressions: [previewHostFilter, exact("pagePath", "/talk-to-us"), exact("eventName", "page_view")],
       },
     },
   };
@@ -58,8 +61,7 @@ function allOf(...expressions) {
 
 export function overviewReportRequests(days) {
   const { dateRanges } = visitReportRequest(days);
-  const host = exact("hostName", previewHost);
-  const pageFilter = allOf(host, exact("eventName", "page_view"), {
+  const pageFilter = allOf(previewHostFilter, exact("eventName", "page_view"), {
     orGroup: { expressions: trackedScreens.map(([path, title]) => allOf(exact("pagePath", path), exact("pageTitle", title))) },
   });
 
@@ -75,7 +77,7 @@ export function overviewReportRequests(days) {
     },
     door: {
       dateRanges, metrics: [{ name: "sessions" }],
-      dimensionFilter: allOf(host, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
+      dimensionFilter: allOf(previewHostFilter, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
     },
   };
 }

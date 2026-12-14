@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { overviewReportRequests, overviewReportResult } from "../talkToUs/devVisitReport.js";
 
-const host = "ireps-website--premises-review-5ghxhdzb.web.app";
 const headers = (...names) => names.map(name => ({ name }));
 const row = (...values) => ({ metricValues: values.map(value => ({ value })) });
 
@@ -10,9 +9,12 @@ test("overview requests use only the preview and approved screen pairs or the do
   const { totals, daily, door, screens } = overviewReportRequests(30);
   for (const request of [totals, daily, door, screens]) {
     assert.deepEqual(request.dateRanges, [{ startDate: "29daysAgo", endDate: "today" }]);
-    const { fieldName, stringFilter } = request.dimensionFilter.andGroup.expressions[0].filter;
+    const { fieldName, inListFilter } = request.dimensionFilter.andGroup.expressions[0].filter;
     assert.equal(fieldName, "hostName");
-    assert.equal(stringFilter.value, host);
+    assert.deepEqual(inListFilter, {
+      values: ["ireps-website--premises-review-5ghxhdzb.web.app", "ireps-website--ireps-website-preview-6w451kyz.web.app"],
+      caseSensitive: true,
+    });
   }
   const [, view, allowed] = totals.dimensionFilter.andGroup.expressions;
   assert.equal(view.filter.stringFilter.value, "page_view");
