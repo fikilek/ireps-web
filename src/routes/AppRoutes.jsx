@@ -111,7 +111,7 @@ export default function AppRoutes() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
           <Route
-            path="/talk-to-us"
+            path="/talk-to-us/:view?"
             element={
               <RoleRoute allowedRoles={["SPU", "ADM"]}>
                 <TalkToUsDevPage />

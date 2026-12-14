@@ -4,7 +4,8 @@ import { signOut } from "firebase/auth";
 
 import { useAuth } from "../auth/useAuth";
 import { useWarehouse } from "../context/WarehouseContext";
-import { auth } from "../firebase";
+import { auth, db } from "../firebase";
+import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "../pages/registries/talkToUsNavigation";
 
 const ALL_OPERATIONAL_ROLES = ["SPU", "ADM", "MNG", "SPV", "FWR"];
 const MANAGEMENT_ROLES = ["SPU", "ADM", "MNG", "SPV"];
@@ -87,6 +88,13 @@ const navSections = [
       },
     ],
     groups: [
+      {
+        label: "Talk to Us",
+        talkToUs: true,
+        items: talkToUsViews.map(({ id, label }) => ({
+          label, path: `${talkToUsBase}/${id}`, allowedRoles: ["SPU", "ADM"],
+        })),
+      },
       {
         label: "Sales",
         items: [
@@ -443,8 +451,9 @@ function getVisibleItems(items = [], role) {
   return items.filter((item) => isItemAllowed(item, role));
 }
 
-function getVisibleGroups(groups = [], role) {
+function getVisibleGroups(groups = [], role, talkToUsAllowed) {
   return groups
+    .filter(group => !group.talkToUs || talkToUsAllowed)
     .map((group) => ({
       ...group,
       items: getVisibleItems(group.items, role),
@@ -452,12 +461,12 @@ function getVisibleGroups(groups = [], role) {
     .filter((group) => group.items.length > 0);
 }
 
-function getVisibleSections(role) {
+function getVisibleSections(role, talkToUsAllowed) {
   return navSections
     .map((section) => ({
       ...section,
       items: getVisibleItems(section.items || [], role),
-      groups: getVisibleGroups(section.groups || [], role),
+      groups: getVisibleGroups(section.groups || [], role, talkToUsAllowed),
     }))
     .filter(
       (section) =>
@@ -524,6 +533,8 @@ function getActiveNavItem(items = [], pathname) {
 }
 
 function getPageTitle(activeNavItem, pathname) {
+  if (pathname === talkToUsBase || pathname.startsWith(talkToUsBase + "/")) return "Talk to Us";
+
   if (/^\/operations\/bgo\/[^/]+\/map$/.test(pathname)) {
     return "MD BGO Batch Map";
   }
@@ -615,7 +626,7 @@ export default function ConsoleLayout() {
     setMonitoringWardPcode("");
   }, [activeLmPcode]);
 
-  const visibleSections = getVisibleSections(role);
+  const visibleSections = getVisibleSections(role, canAccessTalkToUs(profile, db.app.options.projectId));
   const visibleNavItems = getFlatNavItems(visibleSections);
 
   const activeNavItem = getActiveNavItem(visibleNavItems, location.pathname);
@@ -625,18 +636,18 @@ export default function ConsoleLayout() {
     location.pathname === "/registries" ||
     location.pathname.startsWith("/registries/");
 
-  function handleToggleGroup(groupLabel) {
-    const key = buildToggleKey(groupLabel);
+  function handleToggleGroup(group) {
+    const key = buildToggleKey(group.label);
 
     setOpenGroups((current) => ({
       ...current,
-      [key]: !current[key],
+      [key]: !(current[key] ?? (group.talkToUs && isGroupActive(group, location.pathname))),
     }));
   }
 
   function isOpenGroup(group) {
     const key = buildToggleKey(group.label);
-    return openGroups[key] === true;
+    return openGroups[key] ?? (group.talkToUs === true && isGroupActive(group, location.pathname));
   }
 
   async function handleSignOut() {
@@ -704,7 +715,7 @@ export default function ConsoleLayout() {
                             ? sidebarStyles.groupButtonOpen
                             : null),
                         }}
-                        onClick={() => handleToggleGroup(group.label)}
+                        onClick={() => handleToggleGroup(group)}
                         aria-expanded={groupOpen}
                         aria-controls={`sidebar-group-${buildToggleKey(group.label)}`}
                       >
