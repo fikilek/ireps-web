@@ -2,7 +2,7 @@ import { applicationDefault } from "firebase-admin/app";
 import { logger } from "firebase-functions";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { devPreviewHosts } from "./devPreviewHosts.js";
-import { requireDevSmars } from "./devRead.js";
+import { requireTalkToUsSmars } from "./devRead.js";
 
 const propertyId = "569543150";
 const reportingAccount = "ireps-dev-ga4-reader@ireps2.iam.gserviceaccount.com";
@@ -191,7 +191,8 @@ async function readVisits(payload) {
 }
 
 export const readTalkToUsDevVisits = onCall({ maxInstances: 2, concurrency: 4, timeoutSeconds: 25 }, async request => {
-  await requireDevSmars(request.auth?.uid);
+  if (process.env.GCLOUD_PROJECT !== "ireps2") throw new HttpsError("unavailable", "Website statistics are unavailable.");
+  await requireTalkToUsSmars(request.auth?.uid);
   const days = request.data?.days;
   const overview = request.data?.report === "overview";
   const payload = overview ? overviewReportRequests(days) : visitReportRequest(days);

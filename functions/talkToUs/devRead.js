@@ -2,10 +2,13 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { requireActiveRoles } from "../auth/authority.js";
+import { talkToUsProjects } from "./talkToUsProjects.js";
 import { MAX_CLIP_BYTES } from "./voiceClip.js";
 
-export async function requireDevSmars(uid) {
-  if (process.env.GCLOUD_PROJECT !== "ireps2") throw new HttpsError("unavailable", "DEV TalkToUs is unavailable.");
+export async function requireTalkToUsSmars(uid) {
+  if (!Object.hasOwn(talkToUsProjects, process.env.GCLOUD_PROJECT)) {
+    throw new HttpsError("unavailable", "Talk to Us is unavailable.");
+  }
   const db = getFirestore();
   const actor = await requireActiveRoles(db, uid, ["SPU", "ADM"]);
   if (actor.employment?.serviceProvider?.id !== "smarsId") {
@@ -15,7 +18,7 @@ export async function requireDevSmars(uid) {
 }
 
 export const openTalkToUsDevVoice = onCall({ maxInstances: 2, concurrency: 4 }, async request => {
-  const db = await requireDevSmars(request.auth?.uid);
+  const db = await requireTalkToUsSmars(request.auth?.uid);
   const id = request.data?.enquiryId;
   if (typeof id !== "string" || !/^[a-z0-9]{20}$/iu.test(id)) throw new HttpsError("invalid-argument", "Invalid enquiry reference.");
   const enquiry = await db.collection("talk_to_us_enquiries").doc(id).get();
@@ -33,7 +36,7 @@ export const openTalkToUsDevVoice = onCall({ maxInstances: 2, concurrency: 4 }, 
 
 export const markTalkToUsDevAlertRead = onCall(async request => {
   const uid = request.auth?.uid;
-  const db = await requireDevSmars(uid);
+  const db = await requireTalkToUsSmars(uid);
   const id = request.data?.id;
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/u.test(id)) throw new HttpsError("invalid-argument", "Invalid notification reference.");
   const ref = db.collection("talk_to_us_notifications").doc(id);

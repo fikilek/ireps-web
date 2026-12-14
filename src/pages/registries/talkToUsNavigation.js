@@ -9,7 +9,7 @@ export const talkToUsViews = [
 
 export function canAccessTalkToUs(profile, projectId) {
   const employment = profile?.employment;
-  return projectId === "ireps2" && profile?.accountStatus === "ACTIVE"
+  return ["ireps2", "ireps-test", "ireps-5c3e9"].includes(projectId) && profile?.accountStatus === "ACTIVE"
     && employment?.serviceProvider?.id === "smarsId"
     && ["SPU", "ADM"].includes(employment?.role);
 }

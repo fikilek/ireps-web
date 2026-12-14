@@ -1,17 +1,12 @@
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
-import { defineJsonSecret, defineSecret, defineString } from "firebase-functions/params";
-import nodemailer from "nodemailer";
+import { defineString } from "firebase-functions/params";
 import { requireActiveRoles } from "../auth/authority.js";
-import { REPORT_EMAIL_FROM_ADDRESS, REPORT_SMTP_HOST, REPORT_SMTP_PORT } from "../reportPlatform/emailDelivery.js";
-
-import { submitDevSms } from "./bulkSms.js";
 import { devAlertChannels } from "./devChannels.js";
+import { talkToUsProjects } from "./talkToUsProjects.js";
 
-const bulkSmsCredentials = defineJsonSecret("TALK_TO_US_DEV_BULKSMS_TOKEN");
-const password = defineSecret("IREPS_REPORT_SMTP_PASSWORD");
-const registerUrl = defineString("TALK_TO_US_DEV_REGISTER_URL", { default: "" });
+const registerUrl = defineString("TALK_TO_US_REGISTER_URL", { default: "" });
 const reasonLabels = {
   discussion: "Request a discussion",
   demo: "Request an iREPS demonstration",
@@ -102,35 +97,24 @@ export async function deliverDevAlert(db, jobRef, { register, sendMail, resolveI
 }
 
 export const deliverTalkToUsDevAlert = onDocumentCreated({
-  document: "talk_to_us_alert_outbox/{id}", secrets: [password, bulkSmsCredentials], maxInstances: 2, concurrency: 4,
+  document: "talk_to_us_alert_outbox/{id}", maxInstances: 2, concurrency: 4,
 }, async event => {
-  if (process.env.GCLOUD_PROJECT !== "ireps2" || !event.data || !registerUrl.value()) return;
+  const project = process.env.GCLOUD_PROJECT;
+  if (!Object.hasOwn(talkToUsProjects, project) || !event.data || !registerUrl.value()) return;
   if (!devAlertChannels.includes(event.data.data()?.channel)) return;
   const register = new URL(registerUrl.value());
-  if (register.origin !== "https://ireps2.web.app") return;
+  if (!talkToUsProjects[project].includes(register.origin) || register.pathname !== "/talk-to-us") return;
   const db = getFirestore();
-  const smtp = nodemailer.createTransport({
-    host: REPORT_SMTP_HOST, port: REPORT_SMTP_PORT, secure: true,
-    auth: { user: REPORT_EMAIL_FROM_ADDRESS, pass: password.value() },
-    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
-    disableFileAccess: true, disableUrlAccess: true,
+  await deliverDevAlert(db, event.data.ref, {
+    register,
+    async resolveInApp(uid) {
+      try {
+        const [user, account] = await Promise.all([requireActiveRoles(db, uid, ["SPU", "ADM"]), getAuth().getUser(uid)]);
+        return user.employment?.serviceProvider?.id === "smarsId" && !account.disabled;
+      } catch (error) {
+        if (["unauthenticated", "permission-denied", "auth/user-not-found"].includes(error.code)) return false;
+        throw error;
+      }
+    },
   });
-  try {
-    await deliverDevAlert(db, event.data.ref, {
-      register,
-      sendMail: mail => smtp.sendMail({ ...mail, from: { name: "iREPS TalkToUs DEV", address: REPORT_EMAIL_FROM_ADDRESS } }),
-      sendSms: destination => submitDevSms(destination, bulkSmsCredentials.value()),
-      async resolveInApp(uid) {
-        try {
-          const [user, account] = await Promise.all([requireActiveRoles(db, uid, ["SPU", "ADM"]), getAuth().getUser(uid)]);
-          return user.employment?.serviceProvider?.id === "smarsId" && !account.disabled;
-        } catch (error) {
-          if (["unauthenticated", "permission-denied", "auth/user-not-found"].includes(error.code)) return false;
-          throw error;
-        }
-      },
-    });
-  } finally {
-    smtp.close();
-  }
 });

@@ -5,15 +5,12 @@ import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
 import { devAlertChannels } from "./devChannels.js";
-import { devPreviewHosts } from "./devPreviewHosts.js";
+import { talkToUsOrigins } from "./talkToUsProjects.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
 
-const allowedOrigins = [
-  "https://ireps.co.za",
-  ...devPreviewHosts.map(host => `https://${host}`),
-];
-const devAppId = defineString("TALK_TO_US_DEV_APP_CHECK_APP_ID", { default: "" });
+const allowedOrigins = talkToUsOrigins(process.env.GCLOUD_PROJECT);
+const intakeAppId = defineString("TALK_TO_US_APP_CHECK_APP_ID", { default: "" });
 
 const fields = new Set(["fields", "submissionKey", "voiceClip"]);
 const maxRequestBytes = MAX_CLIP_BYTES + 32 * 1024;
@@ -53,18 +50,18 @@ export const submitTalkToUsDev = onRequest({
   concurrency: 4,
   timeoutSeconds: 45,
 }, async (request, response) => {
-  if (process.env.GCLOUD_PROJECT !== "ireps2" || !devAppId.value()) {
-    response.status(503).json({ error: "DEV intake is unavailable." });
+  if (!allowedOrigins.length || !intakeAppId.value()) {
+    response.status(503).json({ error: "Talk to Us intake is unavailable." });
     return;
   }
   if (request.method !== "POST" || !allowedOrigins.includes(request.get("Origin"))) {
-    response.status(403).json({ error: "DEV intake is restricted to approved website origins." });
+    response.status(403).json({ error: "Talk to Us intake is restricted to approved website origins." });
     return;
   }
 
   try {
     const token = request.get("X-Firebase-AppCheck");
-    if (!token || (await getAppCheck().verifyToken(token)).appId !== devAppId.value()) throw new Error("app");
+    if (!token || (await getAppCheck().verifyToken(token)).appId !== intakeAppId.value()) throw new Error("app");
   } catch {
     response.status(403).json({ error: "The website request could not be verified." });
     return;

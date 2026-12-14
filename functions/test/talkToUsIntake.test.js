@@ -2,6 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptEnquiry, EnquiryReplayConflict } from "../talkToUs/acceptEnquiry.js";
 import { InvalidEnquiry, validateEnquiry } from "../talkToUs/validateEnquiry.js";
+import { talkToUsOrigins } from "../talkToUs/talkToUsProjects.js";
+
+test("the website preview origins are accepted by DEV only", () => {
+  const publicOrigin = "https://ireps.co.za";
+  assert.deepEqual(talkToUsOrigins("ireps2"), [
+    publicOrigin,
+    "https://ireps-website--premises-review-5ghxhdzb.web.app",
+    "https://ireps-website--ireps-website-preview-6w451kyz.web.app",
+  ]);
+  assert.deepEqual(talkToUsOrigins("ireps-test"), [publicOrigin]);
+  assert.deepEqual(talkToUsOrigins("ireps-5c3e9"), [publicOrigin]);
+  assert.deepEqual(talkToUsOrigins("other-project"), []);
+});
 
 const fields = {
   reasonCode: "feedback", name: " Example ", surname: "Visitor",
