@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db, functions } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
+import TalkToUsWebsiteAnalytics from "./TalkToUsWebsiteAnalytics";
 import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import "./talkToUsDev.css";
@@ -104,15 +105,6 @@ function NotificationDelivery({ uid }) {
   );
 }
 
-function WebsiteAnalytics() {
-  return (
-    <section className="panel">
-      <h2>Reporting unavailable</h2>
-      <p>GA4 data is unavailable in DEV.</p>
-    </section>
-  );
-}
-
 function enquiryQuery() {
   return query(collection(db, "talk_to_us_enquiries"), orderBy("receivedAt", "desc"));
 }
@@ -148,6 +140,7 @@ export default function TalkToUsDevPage() {
   }
 
   if (view === "overview") return <OverviewView uid={uid} />;
+  if (view === "website-analytics") return <TalkToUsWebsiteAnalytics />;
   if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") return <RegisterView uid={uid} />;
 
@@ -155,7 +148,6 @@ export default function TalkToUsDevPage() {
     <div className="talk-to-us-module">
       <h1>{active.label}</h1>
       {view === "notification-delivery" && <NotificationDelivery uid={uid} />}
-      {view === "website-analytics" && <WebsiteAnalytics />}
     </div>
   );
 }
