@@ -2,15 +2,17 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { talkToUsBase } from "./talkToUsNavigation";
 import { Icon, Metric, ManagementPanel, Empty, ReportingPeriod } from "./TalkToUsManagementParts";
-import { inPeriod, periodBounds, receiptLabel, formatNumber } from "./talkToUsReporting";
-import useTalkToUsDevVisits from "./useTalkToUsDevVisits";
+import { inPeriod, periodBounds, receiptLabel, formatNumber, dateLabel } from "./talkToUsReporting";
+import useTalkToUsDevOverview from "./useTalkToUsDevOverview";
+import { AnalyticsTrend } from "./TalkToUsAnalyticsCharts";
+import "./talkToUsWebsiteAnalytics.css";
 import "./talkToUsOverview.css";
 
 const websiteMetrics = [
-  ["Website users", "users", "GA4 · measured users"],
-  ["Sessions", "globe", "GA4 · processed sessions"],
-  ["Page views", "layers", "GA4 · includes repeat views"],
-  ["TalkToUs visits", "eye", "GA4 · sessions with page view"],
+  ["Website users", "users", "GA4 · distinct measured users", "users"],
+  ["Sessions", "globe", "GA4 · measured website visits", "sessions"],
+  ["Page views", "layers", "GA4 · includes repeat views", "pageViews"],
+  ["TalkToUs visits", "eye", "GA4 · sessions with a door entry", "visits"],
 ];
 
 function Bar({ label, icon, value, width }) {
@@ -25,7 +27,11 @@ function Bar({ label, icon, value, width }) {
 export default function TalkToUsOverview({ rows, error, alerts, alertError, reasons, enquiryLink, uid }) {
   const [period, setPeriod] = useState(7);
   const { start, end } = periodBounds(period);
-  const visits = useTalkToUsDevVisits(period, uid);
+  const report = useTalkToUsDevOverview(period, uid);
+  const traffic = report?.daily?.map(({ date, users, pageViews }) => {
+    const day = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6))));
+    return { label: dateLabel.format(day), users, pageViews };
+  });
   const enquiries = rows?.filter(row => inPeriod(row.receivedAt, start, end));
   const notices = alerts?.filter(alert => inPeriod(alert.receivedAt ?? alert.createdAt, start, end));
   const counts = Object.entries(reasons).map(([code, label]) => [
@@ -49,15 +55,17 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
         </div>
       </header>
       <ReportingPeriod period={period} setPeriod={setPeriod} />
-      <div className="notice"><Icon name="info" /><span>The TalkToUs visits card uses GA4 data from the DEV preview. Recent visits may take time to appear. Enquiry data is supplied by Firestore.</span></div>
+      <div className="notice"><Icon name="info" /><span>Website statistics use GA4 data from the DEV preview. Recent activity may take time to appear. Enquiry data is supplied by Firestore.</span></div>
       <div className="metrics">
-        {websiteMetrics.map(([label, icon, source]) => <Metric key={label} label={label} icon={icon} source={source} value={label === "TalkToUs visits" ? visits : undefined} />)}
+        {websiteMetrics.map(([label, icon, source, key]) => <Metric key={key} label={label} icon={icon} source={source} value={report?.[key]} />)}
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />
         <Metric label="Voice attachments" icon="mic" source="Firestore · part of enquiries" value={enquiries?.filter(row => row.voiceClip).length} teal />
       </div>
       <div className="grid2">
         <ManagementPanel title="Website traffic" subtitle="Measured users and page views by day" source="GA4">
-          <Empty title="Reporting unavailable">GA4 reporting is unavailable in DEV.</Empty>
+          <div className="talk-to-us-analytics">
+            <AnalyticsTrend series={traffic} group="day" />
+          </div>
         </ManagementPanel>
         <ManagementPanel title="Enquiry reasons" subtitle="Accepted enquiries · complete selected period" source="Firestore">
           {error ? <Empty title="Enquiries unavailable">The enquiry register could not be loaded.</Empty> :

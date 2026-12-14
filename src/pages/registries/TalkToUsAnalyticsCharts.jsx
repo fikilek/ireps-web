@@ -53,7 +53,9 @@ export function AnalyticsTrend({ series, group }) {
   if (!series) return <Empty title="Reporting unavailable">No processed GA4 report is available for this grouping.</Empty>;
   if (!series.length) return <Empty title="No measured activity">The report is available and contains zero matching sessions.</Empty>;
 
-  const max = Math.ceil(Math.max(1, ...series.flatMap(({ users, pageViews }) => [users, pageViews])) / 100) * 100;
+  const peak = Math.max(1, ...series.flatMap(({ users, pageViews }) => [users, pageViews]));
+  const step = Math.max(1, 10 ** Math.floor(Math.log10(peak / 4)));
+  const max = Math.ceil(peak / (step * 4)) * step * 4;
   const x = index => plot.left + (plot.right - plot.left) * (series.length === 1 ? .5 : index / (series.length - 1));
   const y = value => plot.bottom - (plot.bottom - plot.top) * value / max;
   const points = key => series.map((point, index) => `${x(index)},${y(point[key])}`).join(" ");

@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { overviewReportRequests, overviewReportResult } from "../talkToUs/devVisitReport.js";
+
+const host = "ireps-website--premises-review-5ghxhdzb.web.app";
+const headers = (...names) => names.map(name => ({ name }));
+const row = (...values) => ({ metricValues: values.map(value => ({ value })) });
+
+test("overview requests use only the preview and approved screen pairs or the door event", () => {
+  const { totals, daily, door } = overviewReportRequests(30);
+  for (const request of [totals, daily, door]) {
+    assert.deepEqual(request.dateRanges, [{ startDate: "29daysAgo", endDate: "today" }]);
+    const { fieldName, stringFilter } = request.dimensionFilter.andGroup.expressions[0].filter;
+    assert.equal(fieldName, "hostName");
+    assert.equal(stringFilter.value, host);
+  }
+  const [, view, allowed] = totals.dimensionFilter.andGroup.expressions;
+  assert.equal(view.filter.stringFilter.value, "page_view");
+  assert.deepEqual(allowed.orGroup.expressions.map(pair => pair.andGroup.expressions.map(entry => entry.filter.stringFilter.value)), [
+    ["/", "Website opening | iREPS"], ["/revenue-protection", "Revenue Protection movie | iREPS"],
+    ["/hero-design", "Website hero | iREPS"], ["/talk-to-us", "Talk to Us | iREPS"],
+  ]);
+  assert.equal(door.dimensionFilter.andGroup.expressions[2].filter.stringFilter.value, "talk_to_us_enter");
+  assert.deepEqual(totals.metrics, headers("totalUsers", "sessions", "screenPageViews"));
+  assert.deepEqual(daily.dimensions, headers("date"));
+  assert.throws(() => overviewReportRequests(31), { code: "invalid-argument" });
+});
+
+test("overview returns period totals and daily chart values without summing users across days", () => {
+  const totals = { metricHeaders: headers("totalUsers", "sessions", "screenPageViews"), rows: [row("2", "5", "8")] };
+  const daily = { metricHeaders: headers("totalUsers", "screenPageViews"), dimensionHeaders: headers("date"), rowCount: 2,
+    rows: [
+      { dimensionValues: [{ value: "20261213" }], ...row("2", "3") },
+      { dimensionValues: [{ value: "20261214" }], ...row("2", "5") },
+    ],
+  };
+  const door = { metricHeaders: headers("sessions"), rows: [row("3")] };
+  assert.deepEqual(overviewReportResult({ totals, daily, door }), {
+    users: 2, sessions: 5, pageViews: 8, visits: 3,
+    daily: [{ date: "20261213", users: 2, pageViews: 3 }, { date: "20261214", users: 2, pageViews: 5 }],
+  });
+});
+
+test("unavailable report sections remain distinct from a valid empty report", () => {
+  const totals = { metricHeaders: headers("totalUsers", "sessions", "screenPageViews"), rowCount: 0 };
+  const daily = { metricHeaders: headers("totalUsers", "screenPageViews"), metadata: { emptyReason: "Not ready" } };
+  const door = { metricHeaders: headers("sessions"), rowCount: 0, metadata: { timeZone: "Africa/Johannesburg" } };
+  assert.deepEqual(overviewReportResult({ totals, daily, door }), { users: 0, sessions: 0, pageViews: 0, visits: 0, daily: null });
+  assert.deepEqual(overviewReportResult({ daily: { metricHeaders: headers("totalUsers", "screenPageViews") } }),
+    { users: null, sessions: null, pageViews: null, visits: null, daily: [] });
+});

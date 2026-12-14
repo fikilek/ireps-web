@@ -43,6 +43,80 @@ export function visitReportCount(report) {
   return Number(value);
 }
 
+const trackedScreens = [
+  ["/", "Website opening | iREPS"],
+  ["/revenue-protection", "Revenue Protection movie | iREPS"],
+  ["/hero-design", "Website hero | iREPS"],
+  ["/talk-to-us", "Talk to Us | iREPS"],
+];
+const overviewMetrics = ["totalUsers", "sessions", "screenPageViews"];
+const trendMetrics = ["totalUsers", "screenPageViews"];
+
+function allOf(...expressions) {
+  return { andGroup: { expressions } };
+}
+
+export function overviewReportRequests(days) {
+  const { dateRanges } = visitReportRequest(days);
+  const host = exact("hostName", previewHost);
+  const pageFilter = allOf(host, exact("eventName", "page_view"), {
+    orGroup: { expressions: trackedScreens.map(([path, title]) => allOf(exact("pagePath", path), exact("pageTitle", title))) },
+  });
+
+  return {
+    totals: { dateRanges, dimensionFilter: pageFilter, metrics: overviewMetrics.map(name => ({ name })) },
+    daily: {
+      dateRanges, dimensionFilter: pageFilter, metrics: trendMetrics.map(name => ({ name })),
+      dimensions: [{ name: "date" }], orderBys: [{ dimension: { dimensionName: "date" } }],
+    },
+    door: {
+      dateRanges, metrics: [{ name: "sessions" }],
+      dimensionFilter: allOf(host, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
+    },
+  };
+}
+
+function usableReport(report, metrics) {
+  const metadata = report?.metadata;
+  if (metadata?.subjectToThresholding || metadata?.dataLossFromOtherRow || metadata?.emptyReason ||
+      (metadata?.timeZone && metadata.timeZone !== reportingZone)) return false;
+  return report?.metricHeaders?.length === metrics.length &&
+    metrics.every((name, index) => name === report.metricHeaders[index].name);
+}
+
+function rowCounts(row, length) {
+  if (row?.metricValues?.length !== length) return null;
+  const values = row.metricValues.map(({ value }) =>
+    typeof value === "string" && /^\d+$/u.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null);
+  return values.includes(null) ? null : values;
+}
+
+function singleCounts(report, metrics) {
+  if (!usableReport(report, metrics)) return null;
+  if (!report.rows?.length && !report.rowCount) return metrics.map(() => 0);
+  if (report.rows?.length !== 1) return null;
+  return rowCounts(report.rows[0], metrics.length);
+}
+
+function dailyCounts(report) {
+  if (!usableReport(report, trendMetrics)) return null;
+  if (!report.rows?.length && !report.rowCount) return [];
+  if (report.dimensionHeaders?.[0]?.name !== "date" || report.rows?.length !== report.rowCount) return null;
+  const daily = [];
+  for (const row of report.rows) {
+    const date = row.dimensionValues?.[0]?.value;
+    const values = rowCounts(row, trendMetrics.length);
+    if (!values || !/^\d{8}$/u.test(date ?? "")) return null;
+    const [users, pageViews] = values;
+    daily.push({ date, users, pageViews });
+  }
+  return daily;
+}
+
+export function overviewReportResult({ totals, daily, door }) {
+  const [users = null, sessions = null, pageViews = null] = singleCounts(totals, overviewMetrics) ?? [];
+  return { users, sessions, pageViews, visits: singleCounts(door, ["sessions"])?.[0] ?? null, daily: dailyCounts(daily) };
+}
 async function postJson(url, token, payload) {
   const response = await fetch(url, {
     method: "POST",
@@ -66,26 +140,45 @@ async function readToken() {
   return readerToken.value;
 }
 
+async function runReport(token, payload) {
+  const url = "https://analyticsdata.googleapis.com/v1beta/properties/" + propertyId + ":runReport";
+  return postJson(url, token, payload);
+}
+
+async function readOverview(requests) {
+  const token = await readToken();
+  const results = await Promise.all(Object.entries(requests).map(async ([key, request]) => {
+    try {
+      return [key, await runReport(token, request)];
+    } catch (error) {
+      logger.warn("DEV Overview GA4 report unavailable", { report: key, reason: error.message });
+      return [key, null];
+    }
+  }));
+  return overviewReportResult(Object.fromEntries(results));
+}
+
 async function readVisits(payload) {
-  const url = `https://analyticsdata.googleapis.com/v1beta/properties/${propertyId}:runReport`;
-  const body = await postJson(url, await readToken(), payload);
+  const body = await runReport(await readToken(), payload);
   return { count: visitReportCount(body), retrievedAt: new Date().toISOString() };
 }
 
 export const readTalkToUsDevVisits = onCall({ maxInstances: 2, concurrency: 4, timeoutSeconds: 25 }, async request => {
   await requireDevSmars(request.auth?.uid);
   const days = request.data?.days;
-  const payload = visitReportRequest(days);
+  const overview = request.data?.report === "overview";
+  const payload = overview ? overviewReportRequests(days) : visitReportRequest(days);
+  const cacheKey = overview ? "overview:" + days : days;
   const now = Date.now();
   const date = dateKey.format(new Date(now));
-  let entry = reports.get(days);
+  let entry = reports.get(cacheKey);
   if (entry?.date !== date || entry.expires <= now) {
-    const result = readVisits(payload).catch(error => {
+    const result = (overview ? readOverview(payload) : readVisits(payload)).catch(error => {
       logger.warn("DEV TalkToUs visit report unavailable", { reason: error.message });
-      return { count: null, retrievedAt: null };
+      return overview ? overviewReportResult({}) : { count: null, retrievedAt: null };
     });
     entry = { date, expires: now + 45_000, result };
-    reports.set(days, entry);
+    reports.set(cacheKey, entry);
   }
   return entry.result;
 });

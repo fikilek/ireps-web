@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../../firebase";
 
-export default function useTalkToUsDevVisits(days, uid) {
+export default function useTalkToUsDevOverview(days, uid) {
   const [report, setReport] = useState(null);
   useEffect(() => {
     if (!uid) return;
@@ -14,10 +14,10 @@ export default function useTalkToUsDevVisits(days, uid) {
       if (pending || document.hidden) return;
       pending = true;
       try {
-        const { data } = await read({ days });
-        if (!closed) setReport({ days, uid, count: Number.isSafeInteger(data?.count) && data.count >= 0 ? data.count : null });
+        const { data } = await read({ days, report: "overview" });
+        if (!closed) setReport({ days, uid, data });
       } catch {
-        if (!closed) setReport({ days, uid, count: null });
+        if (!closed) setReport({ days, uid, data: null });
       } finally {
         pending = false;
       }
@@ -32,5 +32,5 @@ export default function useTalkToUsDevVisits(days, uid) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [days, uid]);
-  return report?.days === days && report.uid === uid ? report.count : null;
+  return report?.days === days && report.uid === uid ? report.data : null;
 }
