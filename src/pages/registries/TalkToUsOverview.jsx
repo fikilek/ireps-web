@@ -15,6 +15,13 @@ const websiteMetrics = [
   ["TalkToUs visits", "eye", "GA4 · sessions with a door entry", "visits"],
 ];
 
+const monitoredScreens = [
+  ["/", "Website opening", "globe"],
+  ["/revenue-protection", "Revenue Protection movie", "eye"],
+  ["/hero-design", "Hero", "layers"],
+  ["/talk-to-us", "Talk to Us", "eye"],
+];
+
 function Bar({ label, icon, value, width }) {
   return (
     <div className="barrow">
@@ -61,6 +68,13 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />
         <Metric label="Voice attachments" icon="mic" source="Firestore · part of enquiries" value={enquiries?.filter(row => row.voiceClip).length} teal />
       </div>
+      <section aria-labelledby="overview-screen-views">
+        <h2 className="screen-metrics-heading" id="overview-screen-views">Page views by screen</h2>
+        <div className="metrics screen-metrics">
+          {monitoredScreens.map(([path, label, icon]) =>
+            <Metric key={path} label={label} icon={icon} source="GA4 · page views" value={report?.screens?.[path]} />)}
+        </div>
+      </section>
       <div className="grid2">
         <ManagementPanel title="Website traffic" subtitle="Measured users and page views by day" source="GA4">
           <div className="talk-to-us-analytics">

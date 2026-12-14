@@ -69,6 +69,10 @@ export function overviewReportRequests(days) {
       dateRanges, dimensionFilter: pageFilter, metrics: trendMetrics.map(name => ({ name })),
       dimensions: [{ name: "date" }], orderBys: [{ dimension: { dimensionName: "date" } }],
     },
+    screens: {
+      dateRanges, dimensionFilter: pageFilter, metrics: [{ name: "screenPageViews" }],
+      dimensions: [{ name: "pagePath" }],
+    },
     door: {
       dateRanges, metrics: [{ name: "sessions" }],
       dimensionFilter: allOf(host, exact("pagePath", "/talk-to-us"), exact("eventName", "talk_to_us_enter")),
@@ -113,9 +117,30 @@ function dailyCounts(report) {
   return daily;
 }
 
-export function overviewReportResult({ totals, daily, door }) {
+function screenCounts(report) {
+  if (!usableReport(report, ["screenPageViews"])) return null;
+  const counts = Object.fromEntries(trackedScreens.map(([path]) => [path, 0]));
+  if (!report.rows?.length && !report.rowCount) return counts;
+  if (report.dimensionHeaders?.[0]?.name !== "pagePath" || report.rows?.length !== report.rowCount) return null;
+  const seen = new Set();
+  for (const row of report.rows) {
+    const path = row.dimensionValues?.[0]?.value;
+    const values = rowCounts(row, 1);
+    if (!Object.hasOwn(counts, path) || seen.has(path) || !values) return null;
+    seen.add(path);
+    counts[path] = values[0];
+  }
+  return counts;
+}
+
+export function overviewReportResult({ totals, daily, door, screens }) {
   const [users = null, sessions = null, pageViews = null] = singleCounts(totals, overviewMetrics) ?? [];
-  return { users, sessions, pageViews, visits: singleCounts(door, ["sessions"])?.[0] ?? null, daily: dailyCounts(daily) };
+  return {
+    users, sessions, pageViews,
+    visits: singleCounts(door, ["sessions"])?.[0] ?? null,
+    daily: dailyCounts(daily),
+    screens: screenCounts(screens),
+  };
 }
 async function postJson(url, token, payload) {
   const response = await fetch(url, {
