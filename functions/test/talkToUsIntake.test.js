@@ -114,3 +114,20 @@ test("the DEV pilot queues only in-app alerts even with external recipients conf
   const jobs = [...documents.values()].filter(value => value.channel);
   assert.deepEqual(jobs.map(job => job.channel), ["inApp"]);
 });
+
+test("accepted requests queue one push and one acknowledgement across concurrent replays", async () => {
+  const { db, documents } = fixture(["inApp"]);
+  const args = {
+    submissionKey, fields, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
+    queuePush: true, queueAcknowledgement: true,
+  };
+  const results = await Promise.all([1, 2].map(() => acceptEnquiry(db, () => "server-timestamp", args)));
+  const enquiryId = results[0].enquiryId;
+  assert.deepEqual(results, [{ enquiryId, replayed: false }, { enquiryId, replayed: true }]);
+  for (const collection of ["talk_to_us_push_outbox", "talk_to_us_acknowledgement_outbox"]) {
+    assert.deepEqual([...documents.keys()].filter(path => path.startsWith(collection)), [`${collection}/${enquiryId}`]);
+    assert.deepEqual(documents.get(`${collection}/${enquiryId}`), {
+      enquiryId, status: "PENDING", createdAt: "server-timestamp",
+    });
+  }
+});

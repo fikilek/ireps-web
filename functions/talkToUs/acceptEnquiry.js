@@ -27,6 +27,7 @@ export function verifySubmissionKey(value) {
 export async function acceptEnquiry(db, serverTimestamp, {
   submissionKey, fields, verifiedAudio, enquiryRef = db.collection("talk_to_us_enquiries").doc(),
   requiredChannels = CHANNELS, enabledChannels = CHANNELS,
+  queuePush = false, queueAcknowledgement = false,
 }) {
   const key = verifySubmissionKey(submissionKey);
   const enquiry = validateEnquiry(fields);
@@ -73,6 +74,13 @@ export async function acceptEnquiry(db, serverTimestamp, {
         createdAt: serverTimestamp(),
       });
     }
+    const createDeliveryJob = collection => {
+      transaction.create(db.collection(collection).doc(enquiryRef.id), {
+        enquiryId: enquiryRef.id, status: "PENDING", createdAt: serverTimestamp(),
+      });
+    };
+    if (queuePush) createDeliveryJob("talk_to_us_push_outbox");
+    if (queueAcknowledgement) createDeliveryJob("talk_to_us_acknowledgement_outbox");
     return { enquiryId: enquiryRef.id, replayed: false };
   });
 }
