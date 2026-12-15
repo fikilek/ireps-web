@@ -7,7 +7,7 @@ import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
-import TalkToUsOverview from "./TalkToUsOverview";
+import "./talkToUsManagement.css";
 
 const reasons = {
   discussion: "Request a discussion", demo: "Request an iREPS demonstration",
@@ -74,26 +74,17 @@ function RegisterView({ uid }) {
   const { alerts } = usePersonalAlerts(uid);
   return <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink} />;
 }
-function OverviewView({ uid }) {
-  const { rows, error } = useRows(enquiryQuery);
-  const { alerts, error: alertError } = usePersonalAlerts(uid);
-  return <TalkToUsOverview rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
-}
+
 export default function TalkToUsDevPage() {
   const { uid, profile } = useAuth();
   const { view } = useParams();
   const { search } = useLocation();
   if (!canAccessTalkToUs(profile, db.app.options.projectId)) return <Navigate to="/access-denied" replace />;
 
-  const active = talkToUsViews.find(item => item.id === view);
-  if (!active) {
-    const target = !view && !new URLSearchParams(search).has("enquiry")
-      ? talkToUsBase + "/overview"
-      : registerPath;
-    return <Navigate to={target + search} replace />;
+  if (!talkToUsViews.some(item => item.id === view)) {
+    return <Navigate to={registerPath + search} replace />;
   }
 
-  if (view === "overview") return <OverviewView uid={uid} />;
   if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") return <RegisterView uid={uid} />;
 
