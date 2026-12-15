@@ -8,7 +8,6 @@ import { enquiryDate } from "./talkToUsReporting";
 import TalkToUsEnquiryDrawer from "./TalkToUsEnquiryDrawer";
 import "./talkToUsRegister.css";
 
-const defaultSort = { key: "updated", direction: "desc" };
 const contentOptions = ["With voice clip", "Without voice clip", "Text only", "Voice only", "Text + voice", "Contact only"];
 
 function contentKind(item) {
@@ -44,7 +43,8 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
       sortValue: row => updatedAt(row)?.toMillis(),
       render: row => enquiryDate(updatedAt(row)) },
   ];
-  const matches = rows && filterIrepsTableRows(rows, columns, { filters });
+  const tableRows = rows?.map(row => ({ ...row, lastUpdatedMs: updatedAt(row)?.toMillis() }));
+  const matches = tableRows && filterIrepsTableRows(tableRows, columns, { filters });
 
   function closeDrawer() {
     const next = new URLSearchParams(params);
@@ -68,11 +68,10 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
         <IrepsTable
           title="Submitted enquiries"
           columns={columns}
-          rows={rows ?? []}
+          rows={tableRows ?? []}
           filteredRows={matches}
           filters={filters}
           onFiltersChange={setFilters}
-          defaultSort={defaultSort}
           loading={!rows}
           loadingText="Loading enquiries…"
           showLoadingSpinner
