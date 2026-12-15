@@ -5,7 +5,7 @@ import { signOut } from "firebase/auth";
 import { useAuth } from "../auth/useAuth";
 import { useWarehouse } from "../context/WarehouseContext";
 import { auth, db } from "../firebase";
-import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "../pages/registries/talkToUsNavigation";
+import { canAccessTalkToUs, talkToUsBase } from "../pages/registries/talkToUsNavigation";
 
 const ALL_OPERATIONAL_ROLES = ["SPU", "ADM", "MNG", "SPV", "FWR"];
 const MANAGEMENT_ROLES = ["SPU", "ADM", "MNG", "SPV"];
@@ -88,13 +88,6 @@ const navSections = [
       },
     ],
     groups: [
-      {
-        label: "Talk to Us",
-        talkToUs: true,
-        items: talkToUsViews.map(({ id, label }) => ({
-          label, path: `${talkToUsBase}/${id}`, allowedRoles: ["SPU", "ADM"],
-        })),
-      },
       {
         label: "Sales",
         items: [
@@ -192,6 +185,12 @@ const navSections = [
             label: "Account Registry",
             path: "/registries/accounts",
             allowedRoles: MANAGEMENT_ROLES,
+          },
+          {
+            label: "Talk To Us",
+            path: `${talkToUsBase}/enquiry-register`,
+            allowedRoles: ["SPU", "ADM"],
+            talkToUs: true,
           },
         ],
       },
@@ -447,16 +446,15 @@ function isItemAllowed(item, role) {
   return item.allowedRoles.includes(role);
 }
 
-function getVisibleItems(items = [], role) {
-  return items.filter((item) => isItemAllowed(item, role));
+function getVisibleItems(items = [], role, talkToUsAllowed) {
+  return items.filter((item) => isItemAllowed(item, role) && (!item.talkToUs || talkToUsAllowed));
 }
 
 function getVisibleGroups(groups = [], role, talkToUsAllowed) {
   return groups
-    .filter(group => !group.talkToUs || talkToUsAllowed)
     .map((group) => ({
       ...group,
-      items: getVisibleItems(group.items, role),
+      items: getVisibleItems(group.items, role, talkToUsAllowed),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -465,7 +463,7 @@ function getVisibleSections(role, talkToUsAllowed) {
   return navSections
     .map((section) => ({
       ...section,
-      items: getVisibleItems(section.items || [], role),
+      items: getVisibleItems(section.items || [], role, talkToUsAllowed),
       groups: getVisibleGroups(section.groups || [], role, talkToUsAllowed),
     }))
     .filter(
@@ -641,13 +639,15 @@ export default function ConsoleLayout() {
 
     setOpenGroups((current) => ({
       ...current,
-      [key]: !(current[key] ?? (group.talkToUs && isGroupActive(group, location.pathname))),
+      [key]: !isOpenGroup(group, current),
     }));
   }
 
-  function isOpenGroup(group) {
+  function isOpenGroup(group, state = openGroups) {
     const key = buildToggleKey(group.label);
-    return openGroups[key] ?? (group.talkToUs === true && isGroupActive(group, location.pathname));
+    return state[key] ?? group.items.some((item) => (
+      item.talkToUs && (location.pathname === item.path || location.pathname.startsWith(item.path + "/"))
+    ));
   }
 
   async function handleSignOut() {
