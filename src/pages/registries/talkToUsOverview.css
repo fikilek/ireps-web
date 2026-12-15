@@ -510,6 +510,10 @@
   border-color: #8bafea;
 }
 
+.talk-to-us-overview .metrics.enquiry-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .talk-to-us-overview .screen-metrics-heading {
   margin: 0 0 8px;
   font-size: 15px;

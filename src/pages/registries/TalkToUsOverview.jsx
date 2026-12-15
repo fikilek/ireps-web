@@ -9,13 +9,6 @@ import { AnalyticsTrend } from "./TalkToUsAnalyticsCharts";
 import "./talkToUsWebsiteAnalytics.css";
 import "./talkToUsOverview.css";
 
-const websiteMetrics = [
-  ["Website users", "users", "GA4 · distinct measured users", "users"],
-  ["Sessions", "globe", "GA4 · measured website visits", "sessions"],
-  ["Page views", "layers", "GA4 · includes repeat views", "pageViews"],
-  ["TalkToUs visits", "eye", "GA4 · sessions with a door entry", "visits"],
-];
-
 const monitoredScreens = [
   ["/", "Website opening", "globe"],
   ["/revenue-protection", "Revenue Protection movie", "eye"],
@@ -64,8 +57,7 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
       </header>
       <ReportingPeriod period={period} setPeriod={setPeriod} />
       <div className="notice"><Icon name="info" /><span>Website statistics use GA4 data from {db.app.options.projectId === "ireps2" ? "the iREPS Website Traffic DEV property" : "ireps.co.za"}. Recent activity may take time to appear. Enquiry data is supplied by Firestore.</span></div>
-      <div className="metrics">
-        {websiteMetrics.map(([label, icon, source, key]) => <Metric key={key} label={label} icon={icon} source={source} value={report?.[key]} />)}
+      <div className="metrics enquiry-metrics">
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />
         <Metric label="Voice attachments" icon="mic" source="Firestore · part of enquiries" value={enquiries?.filter(row => row.voiceClip).length} teal />
       </div>
