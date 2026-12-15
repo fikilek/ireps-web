@@ -8,7 +8,7 @@ import { talkToUsProjects } from "./talkToUsProjects.js";
 export const talkToUsAcknowledgementEnabled = defineBoolean("TALK_TO_US_ACKNOWLEDGEMENT_ENABLED", { default: false });
 const testRecipients = defineString("TALK_TO_US_ACKNOWLEDGEMENT_TEST_RECIPIENTS", { default: "" });
 const passwordSecretName = "TALK_TO_US_ACKNOWLEDGEMENT_SMTP_PASSWORD";
-const smtpHost = "mail.ireps.co.za";
+const smtpHost = "cp67.domains.co.za";
 
 export const deliverTalkToUsAcknowledgement = onDocumentCreated({
   document: "talk_to_us_acknowledgement_outbox/{id}",
