@@ -136,7 +136,6 @@ export default function TalkToUsNotificationDelivery({ records, error, available
   return (
     <div className="talk-to-us-delivery talk-to-us-records talk-to-us-management">
       <header className="header"><div>
-        <div className="eyebrow">PRIVATE MANAGEMENT · WEBSITE INTELLIGENCE</div>
         <h1 tabIndex={-1} id={headingId}>Notification Delivery</h1>
         <p>Inspect independent email, WhatsApp and in-app delivery outcomes for new enquiries.</p>
       </div></header>

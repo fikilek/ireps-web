@@ -1,17 +1,4 @@
 /* Activity-specific rules from the approved TalkToUs management UI v0.2. */
-.talk-to-us-activity .subtabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 4px;
-  width: max-content;
-  max-width: 100%;
-  margin-bottom: 14px;
-}
-
 .talk-to-us-activity .panel {
   margin: 0;
 }

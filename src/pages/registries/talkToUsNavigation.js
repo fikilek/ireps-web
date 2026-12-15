@@ -3,7 +3,6 @@ export const talkToUsViews = [
   { id: "overview", label: "Overview" },
   { id: "enquiry-register", label: "Enquiry Register" },
   { id: "activity", label: "Activity" },
-  { id: "website-analytics", label: "Website Analytics" },
   { id: "notification-delivery", label: "Notification Delivery" },
 ];
 

@@ -23,13 +23,11 @@ const talkToUsEndpoints = {
   deliverTalkToUsDevAlert: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "eventTrigger" },
   markTalkToUsDevAlertRead: { maxInstances: 10, concurrency: 80, timeoutSeconds: 60, type: "callableTrigger" },
   openTalkToUsDevVoice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
-  readTalkToUsDevVisits: { maxInstances: 2, concurrency: 4, timeoutSeconds: 25, type: "callableTrigger" },
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
 };
 const talkToUsParams = [
   "TALK_TO_US_APP_CHECK_APP_ID",
   "TALK_TO_US_REGISTER_URL",
-  "TALK_TO_US_PUBLIC_GA4_READER",
 ];
 const originalStack = {
   ...stack,

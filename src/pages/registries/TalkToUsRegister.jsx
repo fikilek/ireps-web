@@ -82,7 +82,6 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
   return (
     <div className="talk-to-us-register talk-to-us-records talk-to-us-management">
       <header className="header"><div>
-        <div className="eyebrow">PRIVATE MANAGEMENT · WEBSITE INTELLIGENCE</div>
         <h1 tabIndex={-1} id="enquiry-register-title">Enquiry Register</h1>
         <p>Review accepted enquiries and their submitted details in one protected register.</p>
       </div></header>

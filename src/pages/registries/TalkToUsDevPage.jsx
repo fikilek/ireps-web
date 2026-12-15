@@ -4,7 +4,6 @@ import { Navigate, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
-import TalkToUsWebsiteAnalytics from "./TalkToUsWebsiteAnalytics";
 import TalkToUsRegister from "./TalkToUsRegister";
 import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
@@ -78,7 +77,7 @@ function RegisterView({ uid }) {
 function OverviewView({ uid }) {
   const { rows, error } = useRows(enquiryQuery);
   const { alerts, error: alertError } = usePersonalAlerts(uid);
-  return <TalkToUsOverview uid={uid} rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
+  return <TalkToUsOverview rows={rows} error={error} alerts={alerts} alertError={alertError} reasons={reasons} enquiryLink={enquiryLink} />;
 }
 export default function TalkToUsDevPage() {
   const { uid, profile } = useAuth();
@@ -95,7 +94,6 @@ export default function TalkToUsDevPage() {
   }
 
   if (view === "overview") return <OverviewView uid={uid} />;
-  if (view === "website-analytics") return <TalkToUsWebsiteAnalytics />;
   if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") return <RegisterView uid={uid} />;
 

@@ -67,17 +67,8 @@ function OperationalActivity({ eventsState, reasons, period, openEnquiry, kind, 
   );
 }
 
-function WebsiteSummary() {
-  return (
-    <ManagementPanel title="Website interaction summary" subtitle="Aggregate measurements · separate from the operational audit" source="GA4">
-      <Empty title="Reporting unavailable" icon="chart">GA4 reporting is unavailable in DEV.</Empty>
-    </ManagementPanel>
-  );
-}
-
 export default function TalkToUsActivity({ rows, rowError, alerts, alertError, reasons }) {
   const [period, setPeriod] = useState(7);
-  const [tab, setTab] = useState("Operational");
   const [kind, setKind] = useState(activityKinds[0]);
   const [size, setSize] = useState(IREPS_TABLE_DEFAULT_PAGE_SIZE);
   const [page, setPage] = useState(1);
@@ -94,25 +85,14 @@ export default function TalkToUsActivity({ rows, rowError, alerts, alertError, r
   return (
     <div className="talk-to-us-activity talk-to-us-management">
       <header className="header"><div>
-        <div className="eyebrow">PRIVATE MANAGEMENT · WEBSITE INTELLIGENCE</div>
         <h1 tabIndex={-1} id="talk-to-us-activity-title">Activity</h1>
-        <p>Keep operational records separate from aggregate website interaction measurements.</p>
       </div></header>
       <ReportingPeriod period={period} setPeriod={value => { setPeriod(value); setPage(1); }} />
-      <div className="notice"><Icon name="info" /><span>{tab === "Operational" ?
-        "Operational events supplied by Firestore. In-app alert records are scoped to the signed-in recipient." :
-        "GA4 reporting is unavailable in DEV. Website summaries contain aggregate measurements only."}</span></div>
-      <div className="subtabs" role="group" aria-label="Activity source">
-        {["Operational", "Website summary"].map(label => (
-          <button key={label} type="button" className={tab === label ? "active" : ""} aria-pressed={tab === label}
-            onClick={() => { setTab(label); setPage(1); }}>{label}</button>
-        ))}
-      </div>
-      {tab === "Operational" ?
-        <OperationalActivity eventsState={{ rows, rowError, alerts, alertError }} kind={kind} setKind={setKind}
-          size={size} setSize={setSize} page={page} setPage={setPage}
-          reasons={reasons} period={period} openEnquiry={selectEnquiry} /> : <WebsiteSummary />}
-      {tab === "Operational" && selected && /^[a-z0-9]{20}$/iu.test(selected) &&
+      <div className="notice"><Icon name="info" /><span>Operational events supplied by Firestore. In-app alert records are scoped to the signed-in recipient.</span></div>
+      <OperationalActivity eventsState={{ rows, rowError, alerts, alertError }} kind={kind} setKind={setKind}
+        size={size} setSize={setSize} page={page} setPage={setPage}
+        reasons={reasons} period={period} openEnquiry={selectEnquiry} />
+      {selected && /^[a-z0-9]{20}$/iu.test(selected) &&
         <TalkToUsEnquiryDrawer key={selected} id={selected} reasons={reasons}
           alert={alerts?.find(alert => alert.enquiryId === selected)} close={() => selectEnquiry(null)}
           fallbackFocusId="talk-to-us-activity-title" />}

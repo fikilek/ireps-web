@@ -1,20 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { db } from "../../firebase";
 import { talkToUsBase } from "./talkToUsNavigation";
 import { Icon, Metric, ManagementPanel, Empty, ReportingPeriod } from "./TalkToUsManagementParts";
-import { inPeriod, periodBounds, receiptLabel, formatNumber, dateLabel } from "./talkToUsReporting";
-import useTalkToUsDevOverview from "./useTalkToUsDevOverview";
-import { AnalyticsTrend } from "./TalkToUsAnalyticsCharts";
-import "./talkToUsWebsiteAnalytics.css";
+import { inPeriod, periodBounds, receiptLabel, formatNumber } from "./talkToUsReporting";
 import "./talkToUsOverview.css";
-
-const monitoredScreens = [
-  ["/", "Website opening", "globe"],
-  ["/revenue-protection", "Revenue Protection movie", "eye"],
-  ["/hero-design", "Hero", "layers"],
-  ["/talk-to-us", "Talk to Us", "eye"],
-];
 
 function Bar({ label, icon, value, width }) {
   return (
@@ -25,14 +14,9 @@ function Bar({ label, icon, value, width }) {
   );
 }
 
-export default function TalkToUsOverview({ rows, error, alerts, alertError, reasons, enquiryLink, uid }) {
+export default function TalkToUsOverview({ rows, error, alerts, alertError, reasons, enquiryLink }) {
   const [period, setPeriod] = useState(7);
   const { start, end } = periodBounds(period);
-  const report = useTalkToUsDevOverview(period, uid);
-  const traffic = report?.daily?.map(({ date, users, pageViews }) => {
-    const day = new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6))));
-    return { label: dateLabel.format(day), users, pageViews };
-  });
   const enquiries = rows?.filter(row => inPeriod(row.receivedAt, start, end));
   const notices = alerts?.filter(alert => inPeriod(alert.receivedAt ?? alert.createdAt, start, end));
   const counts = Object.entries(reasons).map(([code, label]) => [
@@ -50,37 +34,20 @@ export default function TalkToUsOverview({ rows, error, alerts, alertError, reas
     <div className="talk-to-us-overview talk-to-us-management">
       <header className="header">
         <div>
-          <div className="eyebrow">PRIVATE MANAGEMENT · WEBSITE INTELLIGENCE</div>
           <h1>TalkToUs Overview</h1>
-          <p>A unified view of public website performance, saved enquiries and owner notifications.</p>
         </div>
       </header>
       <ReportingPeriod period={period} setPeriod={setPeriod} />
-      <div className="notice"><Icon name="info" /><span>Website statistics use GA4 data from {db.app.options.projectId === "ireps2" ? "the iREPS Website Traffic DEV property" : "ireps.co.za"}. Recent activity may take time to appear. Enquiry data is supplied by Firestore.</span></div>
       <div className="metrics enquiry-metrics">
         <Metric label="Accepted enquiries" icon="inbox" source="Firestore · full selected period" value={enquiries?.length} teal />
         <Metric label="Voice attachments" icon="mic" source="Firestore · part of enquiries" value={enquiries?.filter(row => row.voiceClip).length} teal />
       </div>
-      <section aria-labelledby="overview-screen-views">
-        <h2 className="screen-metrics-heading" id="overview-screen-views">Page views by screen</h2>
-        <div className="metrics screen-metrics">
-          {monitoredScreens.map(([path, label, icon]) =>
-            <Metric key={path} label={label} icon={icon} source="GA4 · page views" value={report?.screens?.[path]} />)}
-        </div>
-      </section>
-      <div className="grid2">
-        <ManagementPanel title="Website traffic" subtitle="Measured users and page views by day" source="GA4">
-          <div className="talk-to-us-analytics">
-            <AnalyticsTrend series={traffic} group="day" />
-          </div>
-        </ManagementPanel>
-        <ManagementPanel title="Enquiry reasons" subtitle="Accepted enquiries · complete selected period" source="Firestore">
-          {error ? <Empty title="Enquiries unavailable">The enquiry register could not be loaded.</Empty> :
-            enquiries == null ? <p role="status">Loading enquiries…</p> :
-            enquiries.length === 0 ? <Empty title="No activity">There are no matching records in this period.</Empty> :
-            counts.map(([label, count]) => <Bar key={label} label={label} value={formatNumber.format(count)} width={100 * count / maxCount} />)}
-        </ManagementPanel>
-      </div>
+      <ManagementPanel title="Enquiry reasons" subtitle="Accepted enquiries · complete selected period" source="Firestore">
+        {error ? <Empty title="Enquiries unavailable">The enquiry register could not be loaded.</Empty> :
+          enquiries == null ? <p role="status">Loading enquiries…</p> :
+          enquiries.length === 0 ? <Empty title="No activity">There are no matching records in this period.</Empty> :
+          counts.map(([label, count]) => <Bar key={label} label={label} value={formatNumber.format(count)} width={100 * count / maxCount} />)}
+      </ManagementPanel>
       <div className="grid2">
         <ManagementPanel title="Recent enquiries" subtitle="Most recently received enquiries" source="Firestore">
           {enquiries?.length > 0 ? enquiries.slice(0, 4).map(row => (

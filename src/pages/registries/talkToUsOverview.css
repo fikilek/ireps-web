@@ -139,7 +139,7 @@
   padding: 3px;
 }
 
-.talk-to-us-management .period button, .talk-to-us-management .subtabs button {
+.talk-to-us-management .period button {
   border: 0;
   background: transparent;
   border-radius: 6px;
@@ -149,7 +149,7 @@
   font-size: 12px;
 }
 
-.talk-to-us-management .period button.active, .talk-to-us-management .subtabs button.active {
+.talk-to-us-management .period button.active {
   background: white;
   color: var(--blue);
   box-shadow: 0 1px 4px #0f172a12;
@@ -514,17 +514,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.talk-to-us-overview .screen-metrics-heading {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.talk-to-us-overview .screen-metrics {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 850px) {
-  .talk-to-us-overview .screen-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.talk-to-us-overview > .panel {
+  margin-bottom: 14px;
 }
