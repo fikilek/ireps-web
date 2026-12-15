@@ -63,6 +63,7 @@ export default function IrepsTable({
   searchLabel = "Search all row fields",
   searchPlaceholder = "IDs, meters, addresses, reasons, references…",
   downloads = {},
+  showDownloads = true,
   filterRows = null,
   // Pages with KPIs can reuse the same domain-filtered rows here, avoiding a
   // second pass. filterRows remains the domain matching contract.
@@ -278,14 +279,14 @@ export default function IrepsTable({
           </span>
         )}
         {toolbar}
-        <DownloadButtons
+        {showDownloads && <DownloadButtons
           registryName={typeof title === "string" ? title : (downloads.registryName || "Rows")}
           fileBaseName="table_rows"
           columns={irepsTableDownloadColumns(columns)}
           visibleRows={sorted}
           {...downloads}
           onFullDownload={downloads.onFullDownload ? () => downloads.onFullDownload(downloads.visibleRows ?? sorted) : null}
-        />
+        />}
       </div>
 
       {columnControls}

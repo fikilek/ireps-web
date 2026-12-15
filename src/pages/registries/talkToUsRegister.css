@@ -8,7 +8,7 @@
   min-width: 0;
 }
 
-.talk-to-us-records select, .talk-to-us-activity select {
+.talk-to-us-records:not(.talk-to-us-register) select, .talk-to-us-activity select {
   font: inherit;
 }
 
@@ -29,7 +29,7 @@
   position: relative;
 }
 
-.talk-to-us-records .input, .talk-to-us-records select, .talk-to-us-activity select {
+.talk-to-us-records .input, .talk-to-us-records:not(.talk-to-us-register) select, .talk-to-us-activity select {
   min-height: 36px;
   max-width: 100%;
   border: 1px solid #cfd9e8;
@@ -40,7 +40,7 @@
   font-size: 12px;
 }
 
-.talk-to-us-records select, .talk-to-us-activity select {
+.talk-to-us-records:not(.talk-to-us-register) select, .talk-to-us-activity select {
   cursor: pointer;
 }
 
@@ -259,7 +259,7 @@
   border: 0;
 }
 
-.talk-to-us-records .input, .talk-to-us-records select, .talk-to-us-activity select, .talk-to-us-records .search input, .talk-to-us-records .pager-right label, .talk-to-us-activity .pager-right label {
+.talk-to-us-records .input, .talk-to-us-records:not(.talk-to-us-register) select, .talk-to-us-activity select, .talk-to-us-records .search input, .talk-to-us-records .pager-right label, .talk-to-us-activity .pager-right label {
   color: #000;
 }
 
@@ -495,4 +495,8 @@
 
 .talk-to-us-management.talk-to-us-records .panel {
   margin: 0;
+}
+
+.talk-to-us-register .enquiry-visitor small {
+  display: block;
 }
