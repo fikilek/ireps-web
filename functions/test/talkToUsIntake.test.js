@@ -70,6 +70,65 @@ test("validates the required form values and drops inactive Other", () => {
   assert.throws(() => validateEnquiry({ ...fields, receivedAt: "forged" }), InvalidEnquiry);
 });
 
+test("formats the approved referral sources for the private enquiry", () => {
+  for (const [code, label] of [
+    ["google", "Google"], ["linkedin", "LinkedIn"], ["facebook", "Facebook"], ["instagram", "Instagram"],
+    ["conference_or_industry_event", "Conference or industry event"],
+    ["ireps_demo_or_training", "iREPS demo or training"], ["other", "Other"],
+  ]) {
+    assert.equal(validateEnquiry({ ...fields, referralSource: code }).referralSource, label);
+  }
+  for (const [code, details, expected] of [
+    ["specific_individual", "  Sipho Dlamini  ", "Specific individual - Sipho Dlamini"],
+    ["municipality_utility_or_partner_organisation", "Endumeni Local Municipality",
+      "Municipality, utility or partner organisation - Endumeni Local Municipality"],
+    ["other", "Trade magazine", "Other - Trade magazine"],
+    ["other", "   ", "Other"],
+  ]) {
+    const saved = validateEnquiry({ ...fields, referralSource: code, referralSourceDetails: details });
+    assert.equal(saved.referralSource, expected);
+    assert.equal(Object.hasOwn(saved, "referralSourceDetails"), false);
+  }
+  assert.equal(Object.hasOwn(validateEnquiry(fields), "referralSource"), false);
+});
+
+test("validates conditional referral details on the server", () => {
+  for (const invalid of [
+    { referralSource: "unsupported" },
+    { referralSource: "specific_individual", referralSourceDetails: " " },
+    { referralSource: "municipality_utility_or_partner_organisation" },
+    { referralSource: "other", referralSourceDetails: "a".repeat(161) },
+    { referralSource: "other", referralSourceDetails: 123 },
+    { referralSource: "google", referralSourceDetails: "Stale" },
+    { referralSourceDetails: "Stale" },
+  ]) {
+    assert.throws(() => validateEnquiry({ ...fields, ...invalid }), InvalidEnquiry);
+  }
+  const limit = "😀".repeat(80);
+  assert.equal(validateEnquiry({ ...fields, referralSource: "other", referralSourceDetails: limit }).referralSource,
+    "Other - " + limit);
+});
+
+test("a saved referral is private and participates in submission retries", async () => {
+  const { db, documents } = fixture(["inApp"]);
+  const args = {
+    submissionKey, requiredChannels: ["inApp"], enabledChannels: ["inApp"], queuePush: true,
+    fields: { ...fields, referralSource: "other", referralSourceDetails: "  Trade magazine  " },
+  };
+  const submit = value => acceptEnquiry(db, () => "server-timestamp", value);
+  const first = await submit(args);
+  assert.equal(documents.get("talk_to_us_enquiries/" + first.enquiryId).referralSource, "Other - Trade magazine");
+  for (const [path, data] of documents) {
+    if (!path.startsWith("talk_to_us_enquiries/")) {
+      assert.equal(Object.hasOwn(data, "referralSource"), false);
+      assert.equal(Object.hasOwn(data, "referralSourceDetails"), false);
+    }
+  }
+  assert.deepEqual(await submit({ ...args, fields: { ...args.fields, referralSourceDetails: "Trade magazine" } }),
+    { enquiryId: first.enquiryId, replayed: true });
+  await assert.rejects(submit({ ...args, fields: { ...args.fields, referralSourceDetails: "Changed" } }), EnquiryReplayConflict);
+});
+
 test("concurrent retries create one receipt and one job for each approved channel", async () => {
   const { db, documents } = fixture();
   const args = { submissionKey, fields };

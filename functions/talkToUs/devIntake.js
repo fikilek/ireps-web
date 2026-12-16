@@ -34,8 +34,10 @@ async function readForm(request) {
     if (typeof rawFields !== "string" || typeof submissionKey !== "string" || typeof clip === "string") {
       throw new Error("Malformed form data");
     }
+    const parsedFields = JSON.parse(rawFields);
+    validateEnquiry(parsedFields);
     return {
-      submissionKey: verifySubmissionKey(submissionKey), fields: validateEnquiry(JSON.parse(rawFields)),
+      submissionKey: verifySubmissionKey(submissionKey), fields: parsedFields,
       audioBytes: clip ? Buffer.from(await clip.arrayBuffer()) : undefined,
     };
   } catch (error) {

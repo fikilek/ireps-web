@@ -88,14 +88,19 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   assert.deepEqual(await initial, [olderId]);
 
   const submission = {
-    fields: { reasonCode: "feedback", name: "Sample", surname: "Enquiry", organisation: "Test", email: "visitor@example.org" },
+    fields: { reasonCode: "feedback", name: "Sample", surname: "Enquiry", organisation: "Test", email: "visitor@example.org",
+      referralSource: "other", referralSourceDetails: "DEV trade magazine" },
     submissionKey, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
     queuePush: talkToUsPushEnabledForProject("ireps2"),
   };
   const { enquiryId } = await acceptEnquiry(db, FieldValue.serverTimestamp, submission);
   assert.deepEqual(await acceptEnquiry(db, FieldValue.serverTimestamp, submission), { enquiryId, replayed: true });
   assert.deepEqual(await updated, [enquiryId, olderId]);
-  assert.equal((await getDoc(doc(user("spu"), "talk_to_us_enquiries", enquiryId))).id, enquiryId);
+  for (const uid of ["spu", "adm"]) {
+    const enquiry = await getDoc(doc(user(uid), "talk_to_us_enquiries", enquiryId));
+    assert.equal(enquiry.data().referralSource, "Other - DEV trade magazine");
+    assert.equal(Object.hasOwn(enquiry.data(), "referralSourceDetails"), false);
+  }
   await assertFails(getDoc(doc(user("manager"), "talk_to_us_enquiries", enquiryId)));
   await assertFails(getDoc(doc(user("spu"), "talk_to_us_acknowledgement_outbox", enquiryId)));
   assert.equal((await db.doc(`talk_to_us_acknowledgement_outbox/${enquiryId}`).get()).exists, false);

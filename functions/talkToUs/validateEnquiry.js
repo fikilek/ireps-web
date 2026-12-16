@@ -1,10 +1,22 @@
 const REASONS = new Set(["discussion", "demo", "question", "feedback", "partnership", "other"]);
+const REFERRAL_LABELS = new Map([
+  ["google", "Google"],
+  ["linkedin", "LinkedIn"],
+  ["facebook", "Facebook"],
+  ["instagram", "Instagram"],
+  ["conference_or_industry_event", "Conference or industry event"],
+  ["ireps_demo_or_training", "iREPS demo or training"],
+  ["municipality_utility_or_partner_organisation", "Municipality, utility or partner organisation"],
+  ["specific_individual", "Specific individual"],
+  ["other", "Other"],
+]);
+
 const INPUT_FIELDS = new Set([
   "reasonCode", "otherReason", "name", "surname", "organisation", "email",
-  "voiceCallNumber", "whatsAppNumber", "message",
+  "voiceCallNumber", "whatsAppNumber", "message", "referralSource", "referralSourceDetails",
 ]);
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-const PHONE = /^\+?[0-9(). \-]+$/u;
+const PHONE = /^\+?[0-9(). -]+$/u;
 
 export class InvalidEnquiry extends Error {
   constructor(fields) {
@@ -52,6 +64,18 @@ export function validateEnquiry(input) {
   }
 
   read("message", false, 2000);
+
+  const source = read("referralSource");
+  const label = REFERRAL_LABELS.get(source);
+  if (source && !label) issues.referralSource = "Choose how you heard about iREPS.";
+  const requiresDetails = source === "municipality_utility_or_partner_organisation" || source === "specific_individual";
+  const details = read("referralSourceDetails", requiresDetails, 160);
+  if (details && !requiresDetails && source !== "other") {
+    issues.referralSourceDetails = "This choice does not accept extra details.";
+  }
+
   if (Object.keys(issues).length) throw new InvalidEnquiry(issues);
-  return enquiry;
+  const { referralSource: _source, referralSourceDetails: _details, ...fields } = enquiry;
+  if (label) fields.referralSource = details ? label + " - " + details : label;
+  return fields;
 }

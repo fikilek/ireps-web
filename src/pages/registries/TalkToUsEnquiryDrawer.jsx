@@ -66,6 +66,7 @@ function EnquiryDetails({ id, reasons, alert }) {
           <Field label="Enquiry reason" value={reason} />
           <Field label="Received" value={received} />
           {record.otherReason && <Field label="Please specify" value={record.otherReason} wide />}
+          {record.referralSource && <Field label="How did you hear about iREPS?" value={record.referralSource} wide />}
         </dl>
       </ManagementPanel>
       <ManagementPanel title="Contact information" subtitle="Private submitted data">
