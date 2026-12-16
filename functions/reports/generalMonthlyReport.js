@@ -5,7 +5,8 @@ import { noAccessCaptureTime, deriveNoAccessGroups } from "../noAccess/groups.js
 // submitted transaction, read from `trns` (GMR-R005). Premises, Sales, assets
 // and team history only describe a row that a transaction already made
 // (GMR-R006). The Meter Registry is never read (GMR-R007).
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 

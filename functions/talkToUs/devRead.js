@@ -2,7 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { requireTalkToUsReader } from "./accessSettings.js";
+import { permitsTalkToUsAccess, requireTalkToUsReader } from "./accessSettings.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
 import { MAX_CLIP_BYTES } from "./voiceClip.js";
 
@@ -29,6 +29,7 @@ export const openTalkToUsDevVoice = onCall({ maxInstances: 2, concurrency: 4 }, 
   const [bytes] = await getStorage().bucket().file(clip.objectPath, { generation: clip.generation })
     .download();
   if (bytes.length !== clip.sizeBytes) throw new HttpsError("data-loss", "The voice clip is unavailable.");
+  await requireTalkToUsReader(db, getAuth(), request.auth.uid);
   return { contentType: clip.contentType, data: bytes.toString("base64") };
 });
 
@@ -39,6 +40,9 @@ export const markTalkToUsDevAlertRead = onCall(async request => {
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/u.test(id)) throw new HttpsError("invalid-argument", "Invalid notification reference.");
   const ref = db.collection("talk_to_us_notifications").doc(id);
   await db.runTransaction(async tx => {
+    if (!await permitsTalkToUsAccess(db, uid, tx)) {
+      throw new HttpsError("permission-denied", "Your account cannot access Talk To Us enquiries.");
+    }
     const alert = (await tx.get(ref)).data();
     if (alert?.recipientUid !== uid) throw new HttpsError("not-found", "Notification unavailable.");
     if (!alert.readAt) tx.update(ref, { readAt: FieldValue.serverTimestamp() });

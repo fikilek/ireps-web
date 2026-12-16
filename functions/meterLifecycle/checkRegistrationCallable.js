@@ -5,7 +5,7 @@
 // The same check runs again when the work is issued. This one is only the
 // courtesy; the refusal that matters is the one on the issue.
 
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 

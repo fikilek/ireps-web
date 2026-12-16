@@ -1,4 +1,5 @@
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { getFirestore } from "firebase-admin/firestore";
 
 import {

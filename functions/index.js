@@ -6,7 +6,8 @@ import { reconcilePremiseNoAccess, isTransientReconciliationError } from "./noAc
 import { noAccessPremiseMetadata } from "./noAccess/premiseMetadata.js";
 /* eslint-disable no-undef */
 
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { HttpsError, onCall as accountOnCall } from "firebase-functions/v2/https";
+import { onCall } from "./auth/operationalCallable.js";
 import {
   onDocumentCreated,
   onDocumentDeleted,
@@ -841,88 +842,6 @@ export const updateServiceProvider = onCall(async (request) => {
   return { ok: true };
 });
 
-export const createAdminUser = onCall(async (request) => {
-  await requireActiveRoles(db, request.auth?.uid, ["SPU"]);
-  console.log("createAdminUser ---- START");
-  console.log("createAdminUser ---- request", request);
-
-  const { auth: caller, data } = request;
-  console.log("createAdminUser ---- caller", caller);
-  console.log("createAdminUser ---- data", data);
-
-  if (!caller) {
-    throw new HttpsError("unauthenticated", "Authentication required");
-  }
-
-  // 🔒 SPU only
-  if (caller.token.role !== "SPU") {
-    throw new HttpsError("permission-denied", "SPU only");
-  }
-
-  const { email, name, surname } = data;
-
-  if (!email || !name || !surname) {
-    throw new HttpsError("invalid-argument", "Missing required fields");
-  }
-
-  const now = Timestamp.now();
-  const actorName =
-    caller.token?.name ||
-    caller.token?.email ||
-    caller.displayName ||
-    caller.uid ||
-    "SYSTEM";
-
-  // 1️⃣ Create Auth user
-  const userRecord = await auth.createUser({
-    email,
-    displayName: `${name} ${surname}`,
-  });
-
-  // 2️⃣ Set custom claim
-  await auth.setCustomUserClaims(userRecord.uid, {
-    role: "ADM",
-    organization: "Smars",
-  });
-
-  // 3️⃣ Create Firestore user doc (NO workbase yet)
-  await db.doc(`users/${userRecord.uid}`).set({
-    auth: {
-      uid: userRecord.uid,
-      email,
-    },
-
-    role: "ADM",
-    organization: "Smars",
-
-    access: {
-      scope: "GLOBAL",
-      activeWorkbase: null,
-    },
-
-    onboarding: {
-      status: "PENDING",
-    },
-
-    profile: {
-      name,
-      surname,
-    },
-
-    metadata: {
-      createdAt: now,
-      createdByUid: caller.uid,
-      createdByUser: actorName,
-      updatedAt: now,
-      updatedByUid: caller.uid,
-      updatedByUser: actorName,
-    },
-  });
-
-  console.log("createAdminUser ---- SUCCESS", userRecord.uid);
-
-  return { uid: userRecord.uid };
-});
 
 export const onPremiseCreated = onDocumentCreated(
   "premises/{premiseId}",
@@ -2468,86 +2387,6 @@ export const inviteSupervisorUser = onCall(async (request) => {
   }
 });
 
-export const inviteAdminUser = onCall(async (request) => {
-  await requireActiveRoles(db, request.auth?.uid, ["SPU"]);
-  const { auth: caller, data } = request;
-
-  if (!caller) {
-    throw new HttpsError("unauthenticated", "Mission denied.");
-  }
-
-  const { email, name, surname } = data;
-
-  try {
-    // 🛰️ 1. SCOUT THE REGISTRY: Fetch all available LMs
-    const lmsSnapshot = await db.collection("lms").get();
-    const allWorkbases = lmsSnapshot.docs
-      .map((doc) => ({
-        id: doc.id,
-        name: doc.data().name || doc.id,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    // 🔑 2. AUTH PROVISIONING
-    const tempPassword = "password";
-    const userRecord = await auth.createUser({
-      email,
-      password: tempPassword,
-      displayName: `${name} ${surname}`,
-    });
-
-    // 🏛️ 3. FIRESTORE PROVISIONING (The Global ADM Schema)
-    await db
-      .collection("users")
-      .doc(userRecord.uid)
-      .set({
-        uid: userRecord.uid,
-        profile: {
-          email,
-          name,
-          surname,
-          displayName: `${name} ${surname}`,
-        },
-        employment: {
-          role: "ADM",
-          level: 1,
-          serviceProvider: { id: "smarsId", name: "Smars" },
-        },
-        access: {
-          // 🎯 TARGET ACHIEVED: ADM now holds the entire list of LMs
-          workbases: allWorkbases,
-          // 🎯 Rule 3: Set a sensible default (e.g., Knysna or the first in list)
-          activeWorkbase: allWorkbases[0] || null,
-        },
-        onboarding: {
-          status: "AWAITING_INITIAL_SIGNUP",
-        },
-        metadata: {
-          createdAt: new Date().toISOString(),
-          createdByUser: caller.token?.name || "SPU Admin",
-          createdByUid: caller.uid,
-          updatedAt: new Date().toISOString(),
-          updatedByUser: caller.token?.name || "SPU Admin",
-          updatedByUid: caller.uid,
-        },
-        accountStatus: "ACTIVE",
-      });
-
-    logger.log(
-      `SUCCESS: Global Administrator [${userRecord.uid}] created with ${allWorkbases.length} workbases.`,
-    );
-
-    return {
-      success: true,
-      uid: userRecord.uid,
-      count: allWorkbases.length,
-      message: "Global Administrator appointed with full jurisdiction.",
-    };
-  } catch (error) {
-    logger.error("Appointment Error:", error);
-    throw new HttpsError("internal", error.message);
-  }
-});
 
 export const onMeterMasterUpdated = onDocumentUpdated(
   "meter_master/{meterNo}",
@@ -3019,6 +2858,14 @@ export const changeUserEmail = onCall(async (request) => {
 
   const callerData = callerSnap.exists ? callerSnap.data() || {} : {};
   const targetData = targetSnap.data() || {};
+  const targetRole = targetData.employment?.role;
+  if (targetData.accountStatus === "PENDING" && ["ADM", "SALES"].includes(targetRole)) {
+    throw new HttpsError("failed-precondition", "The account must complete first sign-in before its email can change.");
+  }
+  if (targetRole === "SALES" && (callerData.accountStatus !== "ACTIVE" || callerData.employment?.role !== "SPU"
+    || callerData.employment?.serviceProvider?.id !== "smarsId")) {
+    throw new HttpsError("permission-denied", "Only an active SMARS SPU may manage a Sales sign-in.");
+  }
 
   // A stopped account changes nobody's email.
   if (String(callerData?.accountStatus || "").toUpperCase() === "DISABLED") {
@@ -3186,7 +3033,7 @@ export const changeUserEmail = onCall(async (request) => {
 
 // AU-R001 11: when the sign-in email and the record differ, the sign-in email is the truth. The
 // phone asks; the back end reads the sign-in email itself, so nobody can write another one in.
-export const syncSignInEmail = onCall(async (request) => {
+export const syncSignInEmail = accountOnCall(async (request) => {
   const { auth: caller } = request;
 
   if (!caller) {
@@ -6505,6 +6352,7 @@ export const onMeterInstallationCallable = onCall(async (request) => {
   }
 });
 
+export { beginOfficeInvitationSetup, completeOfficeInvitationSetup, createAdminUser, inviteAdminUser } from "./auth/officeInvitations.js";
 export { onWardSourceCountsWritten, onErfWardCountsWritten, onPremiseWardCountsWritten, onMeterWardCountsWritten, onTrnWardCountsWritten, recoverWardCounts } from "./registry/wardCountTriggers.js";
 
 export { onValidateTrnBgoStage1Callable } from './tcUploads/stage1Callable.js';

@@ -1,5 +1,5 @@
 import { mncIdFor, readMdAllocationTarget } from "./mdAllocationPolicy.js";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { Timestamp, getFirestore } from "firebase-admin/firestore";
 import { buildBmdBgoBatchHistoryDoc, buildBmdBgoNotificationRecord } from "./trnFactory.js";

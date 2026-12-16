@@ -1,4 +1,4 @@
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { SALES_BATCH_ID, exactSalesTbRef, nonblank, validDocumentId } from "../salesAllMeters/sales-batch-policy.js";
 import { batchError, callableFailure, readBatchActor, snapshotReader } from "./sales-batch-resolution.js";

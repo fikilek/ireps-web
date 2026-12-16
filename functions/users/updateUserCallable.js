@@ -1,8 +1,10 @@
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { assertManagedUser } from "../auth/authority.js";
+import { requireEnabledTalkToUsAuth, talkToUsAccessDoc, talkToUsPushDevicesCollection } from "../talkToUs/accessSettings.js";
 
 import {
   assertNotSelfRoleChange,
@@ -27,20 +29,33 @@ async function getUserSnapshotOrThrow(db, uid, label) {
   return { userRef, userSnap, userData: userSnap.data() || {} };
 }
 
-async function assertTargetMayLeaveOperationalRole(db, targetUid, newRole) {
+async function assertTargetMayLeaveOperationalRole(db, targetUid, newRole, transaction) {
   if (!requiresTeamMembershipCheck(newRole)) return;
 
-  const teamSnap = await db
+  const teams = db
     .collection("teams")
     .where("scope.memberUserIds", "array-contains", targetUid)
-    .limit(1)
-    .get();
+    .limit(1);
+  const teamSnap = await (transaction ? transaction.get(teams) : teams.get());
 
   if (!teamSnap.empty) {
     throw new HttpsError(
       "failed-precondition",
       "User is currently assigned to an operational team. Remove the user from the team before assigning this role.",
     );
+  }
+}
+
+function assertOfficeRoleTransition(actor, target, previousRole, newRole) {
+  if (target.accountStatus === "PENDING" && ["ADM", "SALES"].includes(previousRole)) {
+    throw new HttpsError("failed-precondition", "The account must complete first sign-in before its role can change.");
+  }
+  if (previousRole !== "SALES" && newRole !== "SALES" && newRole !== "ADM") return;
+  if (actor.employment?.role !== "SPU" || actor.employment?.serviceProvider?.id !== "smarsId") {
+    throw new HttpsError("permission-denied", "Only an active SMARS SPU may change this role.");
+  }
+  if (newRole === "SALES" && (target.accountStatus !== "ACTIVE" || target.employment?.serviceProvider?.id !== "smarsId")) {
+    throw new HttpsError("failed-precondition", "Assign Sales to an active SMARS account.");
   }
 }
 
@@ -87,6 +102,9 @@ export const updateUserCallable = onCall(async (request) => {
   });
 
   assertRoleActuallyChanges(previousRole, newRole);
+  assertOfficeRoleTransition(actor.userData, target.userData, previousRole, newRole);
+  const salesRoleChanges = [previousRole, newRole].includes("SALES");
+  if (salesRoleChanges || newRole === "ADM") await requireEnabledTalkToUsAuth(auth, actorUid);
 
   await assertTargetMayLeaveOperationalRole(db, targetUid, newRole);
 
@@ -107,6 +125,9 @@ export const updateUserCallable = onCall(async (request) => {
     );
   }
 
+  if (newRole === "SALES" && authUser.disabled) {
+    throw new HttpsError("failed-precondition", "Assign Sales to an enabled sign-in account.");
+  }
   const previousClaims = { ...(authUser.customClaims || {}) };
   const nextClaims = {
     ...previousClaims,
@@ -136,6 +157,22 @@ export const updateUserCallable = onCall(async (request) => {
       assertManagedUser(freshActor.data() || {}, freshTarget.data() || {}, freshProviders.docs.map(doc => ({ ...doc.data(), id: doc.id })));
       assertRoleHierarchy({ actorRole: getUserRole(freshActor.data()), targetRole: getUserRole(freshTarget.data()), newRole });
       if (getUserRole(freshTarget.data()) !== previousRole) throw new HttpsError("aborted", "This person's role changed. Refresh and try again.");
+      assertOfficeRoleTransition(freshActor.data(), freshTarget.data(), previousRole, newRole);
+      if (salesRoleChanges) {
+        await assertTargetMayLeaveOperationalRole(db, targetUid, newRole, tx);
+        const ref = talkToUsAccessDoc(db, targetUid);
+        const grant = (await tx.get(ref)).data();
+        const deviceCount = grant?.androidDeviceCount ?? (await tx.get(
+          db.collection(talkToUsPushDevicesCollection).where("uid", "==", targetUid),
+        )).size;
+        tx.set(ref, {
+          accessEnabled: false,
+          pushEnabled: false,
+          androidDeviceCount: deviceCount,
+          updatedAt: FieldValue.serverTimestamp(),
+          updatedByUid: actorUid,
+        });
+      }
       tx.update(target.userRef, updateFields);
     });
   } catch (error) {

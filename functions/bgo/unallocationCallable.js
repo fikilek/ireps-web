@@ -1,5 +1,5 @@
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { buildFailureResult, buildSuccessResult } from "./helpers.js";
 import { getActorNameFromRequest, resolveTargetedBatchCreateAuthority } from "../targetedBatches/helpers.js";

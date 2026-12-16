@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { defineSecret } from "firebase-functions/params";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { SALES_BATCH_ID, SALES_ID, SALES_BATCH_MAX, GEOCODING_PROVIDER, LOOKUP_OUTCOMES, composeSalesGeocodingAddress, evaluateSalesBatchability, inspectSavedErfDecision, inspectErfLocated, salesMaterial, singlePipelineErf, salesStreetAddress, nonblank, validDocumentId, exactKeys, isTimestamp } from "../salesAllMeters/sales-batch-policy.js";

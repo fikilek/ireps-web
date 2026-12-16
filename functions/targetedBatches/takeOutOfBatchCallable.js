@@ -6,7 +6,7 @@
 // The meter is then free: anybody may work on it and it may be batched again. One transaction per meter,
 // each settled on its own, so one refused meter never stops the rest.
 // The policy lives in takeOutOfBatch.js; this file reads the facts, applies the writes and reports plainly.
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { SALES_BATCH_ID, SALES_BATCH_MAX, SALES_ID, validDocumentId } from "../salesAllMeters/sales-batch-policy.js";

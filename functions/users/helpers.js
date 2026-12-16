@@ -3,12 +3,14 @@ import { HttpsError } from "firebase-functions/v2/https";
 export const VALID_USER_ROLES = Object.freeze([
   "SPU",
   "ADM",
+  "SALES",
   "MNG",
   "SPV",
   "FWR",
 ]);
 
 const ROLE_LEVEL = Object.freeze({
+  SALES: 1,
   FWR: 1,
   SPV: 2,
   MNG: 3,
@@ -114,6 +116,9 @@ export function assertRoleHierarchy({
     };
   }
 
+  if (normalizedTargetRole === "SALES" || ["SALES", "ADM"].includes(normalizedNewRole)) {
+    throw new HttpsError("permission-denied", "Only an active SMARS SPU may change this role.");
+  }
   const actorLevel = ROLE_LEVEL[normalizedActorRole];
   const targetLevel = ROLE_LEVEL[normalizedTargetRole];
   const newRoleLevel = ROLE_LEVEL[normalizedNewRole];

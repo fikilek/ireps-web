@@ -4,7 +4,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import {
-  allowsTalkToUsPush, requireEnabledTalkToUsAuth, requireTalkToUsAccount,
+  allowsTalkToUsPush, isActiveSmarsSales, requireEnabledTalkToUsAuth, requireTalkToUsAccount,
   talkToUsAccessCollection, talkToUsAccessDoc, talkToUsPushDevicesCollection,
 } from "./accessSettings.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
@@ -15,7 +15,7 @@ const expiredTokenCodes = new Set([
 ]);
 const unconfirmedSendCodes = new Set(["messaging/server-unavailable", "messaging/internal-error", "messaging/unknown-error"]);
 const devices = talkToUsPushDevicesCollection;
-const accountRoles = ["SPU", "ADM"];
+const accountRoles = ["SALES"];
 
 async function isEligible(db, uid, auth) {
   try {
@@ -122,12 +122,14 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef) {
       const candidates = tokens.slice(offset, offset + 500);
       const installations = candidates.flatMap(token => byToken.get(token));
       const grants = new Map(installations.map(device => [device.get("uid"), talkToUsAccessDoc(db, device.get("uid"))]));
-      const fresh = new Map((await db.getAll(...grants.values(), ...installations.map(device => device.ref)))
+      const accounts = new Map([...grants.keys()].map(uid => [uid, db.collection("users").doc(uid)]));
+      const fresh = new Map((await db.getAll(...grants.values(), ...accounts.values(), ...installations.map(device => device.ref)))
         .map(snapshot => [snapshot.ref.path, snapshot.data()]));
       const batch = candidates.filter(token => byToken.get(token).some(device => {
         const registration = fresh.get(device.ref.path);
         const uid = device.get("uid");
         return registration?.uid === uid && registration.token === token
+          && isActiveSmarsSales(fresh.get(accounts.get(uid).path))
           && allowsTalkToUsPush(fresh.get(grants.get(uid).path));
       }));
       if (!batch.length) continue;

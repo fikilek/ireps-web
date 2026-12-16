@@ -2,7 +2,7 @@ import { LAST_ACTIVITY_KINDS, lastActivityPatch } from "./lastActivity.js";
 import { serviceProviderName } from "../serviceProviders/serviceProviderName.js";
 import { readBatchActor, snapshotReader } from "./sales-batch-resolution.js";
 import { readRowsTakenOut } from "./rowFollowsSales.js";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { Timestamp, getFirestore } from "firebase-admin/firestore";
 

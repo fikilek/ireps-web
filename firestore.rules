@@ -3,15 +3,24 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function active() { return signedIn() && me().get('accountStatus', '') == 'ACTIVE'; }
     function role() { return me().get('employment', {}).get('role', ''); }
-    function platform() { return active() && role() in ['SPU', 'ADM']; }
-    function smarsTalkToUsAccount() {
-      return platform() && me().get('employment', {}).get('serviceProvider', {}).get('id', '') == 'smarsId';
+    function salesRestricted(profile) {
+      return request.auth.token.get('role', '') == 'SALES'
+        || profile.get('employment', {}).get('role', '') == 'SALES'
+        || profile.get('profile', {}).get('employment', {}).get('role', '') == 'SALES'
+        || profile.get('role', '') == 'SALES';
     }
-    function smarsTalkToUsManager() { return smarsTalkToUsAccount() && role() == 'SPU'; }
+    function operationalProfile(profile) {
+      return profile.get('accountStatus', '') == 'ACTIVE' && !salesRestricted(profile);
+    }
+    function accountActive() { return signedIn() && me().get('accountStatus', '') == 'ACTIVE'; }
+    function active() { return signedIn() && operationalProfile(me()); }
+    function platform() { return active() && role() in ['SPU', 'ADM']; }
+    function smars() { return me().get('employment', {}).get('serviceProvider', {}).get('id', '') == 'smarsId'; }
+    function smarsTalkToUsSales() { return accountActive() && role() == 'SALES' && smars(); }
+    function smarsTalkToUsManager() { return active() && role() == 'SPU' && smars(); }
     function smarsTalkToUsReader() {
-      return smarsTalkToUsAccount()
+      return smarsTalkToUsSales()
         && get(/databases/$(database)/documents/talk_to_us_access/$(request.auth.uid)).data.accessEnabled == true;
     }
     function office() { return active() && role() in ['SPU', 'ADM', 'MNG', 'SPV']; }
@@ -48,13 +57,20 @@ service cloud.firestore {
       allow list: if office();
       // Role, company and workbase grants are server-owned. Onboarding UI flags
       // confer no authority: active account and trusted employment are always required.
-      allow update: if own(uid)
+      allow update: if own(uid) && !salesRestricted(resource.data)
         && changed(resource.data, request.resource.data, ['profile', 'access', 'onboarding', 'metadata', 'contact'])
         && changed(resource.data.get('profile', {}), request.resource.data.get('profile', {}), ['name', 'surname', 'displayName', 'phoneNumber', 'email'])
         && changed(resource.data.get('contact', {}), request.resource.data.get('contact', {}), ['phoneNumber', 'cell'])
         && allowedActiveWorkbase() && safeOnboarding() && ownMetadata();
+      // A Sales account may maintain its own contact information.
+      allow update: if own(uid) && smarsTalkToUsSales()
+        && changed(resource.data, request.resource.data, ['profile', 'contact', 'metadata'])
+        && changed(resource.data.get('profile', {}), request.resource.data.get('profile', {}), ['name', 'surname', 'displayName', 'phoneNumber', 'email'])
+        && changed(resource.data.get('contact', {}), request.resource.data.get('contact', {}), ['phoneNumber', 'cell'])
+        && ownMetadata();
       // Existing platform account administration; no self-activation or grant edits.
       allow update: if platform() && !own(uid)
+        && (resource.data.get('employment', {}).get('role', '') != 'SALES' || smarsTalkToUsManager())
         && changed(resource.data, request.resource.data, ['accountStatus'])
         && request.resource.data.accountStatus in ['ACTIVE', 'DISABLED']
         && resource.data.accountStatus in ['ACTIVE', 'DISABLED'];
@@ -121,7 +137,7 @@ service cloud.firestore {
       match /qaHistory/{event} { allow read: if active(); allow write: if false; }
     }
     match /talk_to_us_access/{uid} {
-      allow get: if smarsTalkToUsManager() || (own(uid) && smarsTalkToUsAccount());
+      allow get: if smarsTalkToUsManager() || (own(uid) && smarsTalkToUsSales());
       allow list: if smarsTalkToUsManager();
       allow write: if false;
     }

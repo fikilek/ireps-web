@@ -27,6 +27,7 @@ export function verifySubmissionKey(value) {
 export async function acceptEnquiry(db, serverTimestamp, {
   submissionKey, fields, verifiedAudio, enquiryRef = db.collection("talk_to_us_enquiries").doc(),
   requiredChannels = CHANNELS, enabledChannels = CHANNELS,
+  permitsInAppRecipient = () => true,
   queuePush = false, queueAcknowledgement = false,
 }) {
   const key = verifySubmissionKey(submissionKey);
@@ -46,8 +47,14 @@ export async function acceptEnquiry(db, serverTimestamp, {
     }
 
     const configured = await transaction.get(recipients);
-    const targets = configured.docs.map(doc => ({ id: doc.id, channel: doc.data().channel }))
+    const candidates = configured.docs.map(doc => {
+      const { channel, destination } = doc.data();
+      return { id: doc.id, channel, destination };
+    })
       .filter(target => allowedChannels.has(target.channel));
+    const eligibility = await Promise.all(candidates.map(target =>
+      target.channel !== "inApp" || permitsInAppRecipient(target.destination, transaction)));
+    const targets = candidates.filter((_target, index) => eligibility[index]);
     if ([...requiredChannels].some(channel => !targets.some(target => target.channel === channel))) {
       throw new Error("TalkToUs delivery configuration is incomplete.");
     }
