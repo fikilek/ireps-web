@@ -1,7 +1,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { requireActiveRoles } from "../auth/authority.js";
+import { requireTalkToUsReader } from "./accessSettings.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
 import { MAX_CLIP_BYTES } from "./voiceClip.js";
 
@@ -10,10 +10,7 @@ export async function requireTalkToUsSmars(uid) {
     throw new HttpsError("unavailable", "Talk to Us is unavailable.");
   }
   const db = getFirestore();
-  const actor = await requireActiveRoles(db, uid, ["SPU", "ADM"]);
-  if (actor.employment?.serviceProvider?.id !== "smarsId") {
-    throw new HttpsError("permission-denied", "Your account cannot access TalkToUs enquiries.");
-  }
+  await requireTalkToUsReader(db, uid);
   return db;
 }
 

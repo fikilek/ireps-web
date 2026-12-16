@@ -54,6 +54,7 @@ export { deliverTalkToUsDevAlert } from "./talkToUs/devDelivery.js";
 export { deliverTalkToUsAcknowledgement } from "./talkToUs/acknowledgementDelivery.js";
 export { deliverTalkToUsPush, setTalkToUsPushRegistration } from "./talkToUs/pushDelivery.js";
 export { markTalkToUsDevAlertRead, openTalkToUsDevVoice } from "./talkToUs/devRead.js";
+export { saveTalkToUsSettings } from "./talkToUs/accessSettings.js";
 
 import { rebuildMeterRegistryRow } from "./registry/meterRegistryRowRebuild.js";
 import { didSavedPremiseAddressChange } from "./registry/savedPremiseUnits.js";
