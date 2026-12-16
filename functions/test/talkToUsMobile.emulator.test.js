@@ -98,7 +98,8 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   assert.equal((await getDoc(doc(user("adm"), policyCollection, "adm"))).data().accessEnabled, true);
   await assertFails(getDoc(doc(user("adm"), policyCollection, "spu")));
   assert.equal((await getDocs(enquiries(user("adm")))).size, 1);
-  await requireTalkToUsReader(db, "adm");
+  await requireTalkToUsReader(db, auth, "adm");
+  await assert.rejects(requireTalkToUsReader(db, auth, "blocked"), { code: "permission-denied" });
   await assert.rejects(updatePushRegistration(db, auth, "blocked", { installationId, enabled: true, token }),
     { code: "permission-denied" });
   await assert.rejects(updatePushRegistration(db, auth, "manager", { installationId, enabled: true, token }),
@@ -165,7 +166,7 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   assert.equal(messages[0].android.notification.title, "New Talk To Us enquiry");
   assert.deepEqual(messages[0].data, { type: "talkToUsEnquiry", enquiryId });
   await save([change("spu", true, false, true, true), change("adm", true, true, true, false)]);
-  await requireTalkToUsReader(db, "spu");
+  await requireTalkToUsReader(db, auth, "spu");
   await assert.rejects(updatePushRegistration(db, auth, "spu", { installationId, enabled: true, token }),
     { code: "permission-denied" });
 
@@ -184,8 +185,36 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   }, anotherJob);
   assert.equal((await grant("adm").get()).get("androidDeviceCount"), 0);
 
+  await Promise.all([
+    updatePushRegistration(db, auth, "adm", { installationId: secondInstallationId, enabled: true, token }),
+    updatePushRegistration(db, auth, "adm", { installationId: thirdInstallationId, enabled: true, token: secondToken }),
+  ]);
+  const racing = await acceptEnquiry(db, FieldValue.serverTimestamp,
+    { ...submission, submissionKey: "314bb7ee-0480-49df-8ba3-d54438cdcb70" });
+  const racingJob = db.doc(`talk_to_us_push_outbox/${racing.enquiryId}`);
+  const getAll = db.getAll.bind(db);
+  let changedInstallations = false;
+  db.getAll = async (...refs) => {
+    if (!changedInstallations && refs.some(ref => ref.path === `talk_to_us_push_devices/${secondInstallationId}`)) {
+      changedInstallations = true;
+      await Promise.all([
+        updatePushRegistration(db, auth, "adm", { installationId: secondInstallationId, enabled: false }),
+        updatePushRegistration(db, auth, "adm", { installationId: thirdInstallationId, enabled: true, token: "rotated-device-fcm-token-not-real" }),
+      ]);
+    }
+    return getAll(...refs);
+  };
+  try {
+    await dispatchTalkToUsPush(db, auth, { async sendEachForMulticast() { assert.fail("stale device token was used"); } }, racingJob);
+  } finally {
+    db.getAll = getAll;
+  }
+  assert.equal(changedInstallations, true);
+  assert.equal((await racingJob.get()).get("status"), "SKIPPED");
+  assert.equal((await grant("adm").get()).get("androidDeviceCount"), 1);
+
   await save([change("adm", false, false, true, true), change("spu", false, false, true, false)]);
-  await assert.rejects(requireTalkToUsReader(db, "adm"), { code: "permission-denied" });
+  await assert.rejects(requireTalkToUsReader(db, auth, "adm"), { code: "permission-denied" });
   await assertFails(getDoc(doc(user("adm"), "talk_to_us_enquiries", enquiryId)));
   await assertFails(getDocs(enquiries(user("spu"))));
   assert.equal((await getDocs(settingsAccess)).size, 2);

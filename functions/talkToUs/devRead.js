@@ -1,3 +1,4 @@
+import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -10,7 +11,7 @@ export async function requireTalkToUsSmars(uid) {
     throw new HttpsError("unavailable", "Talk to Us is unavailable.");
   }
   const db = getFirestore();
-  await requireTalkToUsReader(db, uid);
+  await requireTalkToUsReader(db, getAuth(), uid);
   return db;
 }
 

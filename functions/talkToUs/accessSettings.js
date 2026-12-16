@@ -34,8 +34,9 @@ export function allowsTalkToUsPush(grant) {
   return grant?.accessEnabled === true && grant.pushEnabled === true;
 }
 
-export async function requireTalkToUsReader(db, uid) {
+export async function requireTalkToUsReader(db, auth, uid) {
   await requireTalkToUsAccount(db, uid);
+  await requireEnabledTalkToUsAuth(auth, uid);
   const grant = (await talkToUsAccessDoc(db, uid).get()).data();
   if (grant?.accessEnabled !== true) {
     throw new HttpsError("permission-denied", "Your account cannot access Talk To Us enquiries.");
