@@ -20,7 +20,7 @@ service cloud.firestore {
     function smarsTalkToUsSales() { return accountActive() && role() == 'SALES' && smars(); }
     function smarsTalkToUsManager() { return active() && role() == 'SPU' && smars(); }
     function smarsTalkToUsReader() {
-      return smarsTalkToUsSales()
+      return accountActive() && role() in ['SPU', 'SALES'] && smars()
         && get(/databases/$(database)/documents/talk_to_us_access/$(request.auth.uid)).data.accessEnabled == true;
     }
     function office() { return active() && role() in ['SPU', 'ADM', 'MNG', 'SPV']; }

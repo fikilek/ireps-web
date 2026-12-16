@@ -6,7 +6,7 @@ import { talkToUsProjects } from "./talkToUsProjects.js";
 
 export const talkToUsAccessCollection = "talk_to_us_access";
 export const talkToUsPushDevicesCollection = "talk_to_us_push_devices";
-const talkToUsRoles = ["SALES"];
+export const talkToUsRoles = Object.freeze(["SPU", "SALES"]);
 const maxChanges = 50;
 
 export async function requireTalkToUsAccount(db, uid, roles = talkToUsRoles, reader = db) {
@@ -30,8 +30,8 @@ export function talkToUsAccessDoc(db, uid) {
   return db.collection(talkToUsAccessCollection).doc(uid);
 }
 
-export function isActiveSmarsSales(profile) {
-  return profile?.accountStatus === "ACTIVE" && profile.employment?.role === "SALES"
+export function isActiveSmarsTalkToUsAccount(profile) {
+  return profile?.accountStatus === "ACTIVE" && talkToUsRoles.includes(profile.employment?.role)
     && profile.employment?.serviceProvider?.id === "smarsId";
 }
 
@@ -42,7 +42,7 @@ export async function permitsTalkToUsAccess(db, uid, reader = db) {
   const [accountSnapshot, grantSnapshot] = await Promise.all(reader === db
     ? [account.get(), grant.get()]
     : [reader.get(account), reader.get(grant)]);
-  return isActiveSmarsSales(accountSnapshot.data()) && grantSnapshot.data()?.accessEnabled === true;
+  return isActiveSmarsTalkToUsAccount(accountSnapshot.data()) && grantSnapshot.data()?.accessEnabled === true;
 }
 
 export function allowsTalkToUsPush(grant) {

@@ -4,8 +4,8 @@ import { getMessaging } from "firebase-admin/messaging";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import {
-  allowsTalkToUsPush, isActiveSmarsSales, requireEnabledTalkToUsAuth, requireTalkToUsAccount,
-  talkToUsAccessCollection, talkToUsAccessDoc, talkToUsPushDevicesCollection,
+  allowsTalkToUsPush, isActiveSmarsTalkToUsAccount, requireEnabledTalkToUsAuth, requireTalkToUsAccount,
+  talkToUsAccessCollection, talkToUsAccessDoc, talkToUsPushDevicesCollection, talkToUsRoles,
 } from "./accessSettings.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
 
@@ -15,7 +15,6 @@ const expiredTokenCodes = new Set([
 ]);
 const unconfirmedSendCodes = new Set(["messaging/server-unavailable", "messaging/internal-error", "messaging/unknown-error"]);
 const devices = talkToUsPushDevicesCollection;
-const accountRoles = ["SALES"];
 
 async function isEligible(db, uid, auth) {
   try {
@@ -60,7 +59,7 @@ export async function updatePushRegistration(db, auth, uid, { installationId, en
       transaction.delete(ref);
       return;
     }
-    await requireTalkToUsAccount(db, uid, accountRoles, transaction);
+    await requireTalkToUsAccount(db, uid, talkToUsRoles, transaction);
     if (!allowsTalkToUsPush(grant.data())) {
       throw new HttpsError("permission-denied", "Your account cannot receive Talk To Us alerts.");
     }
@@ -129,7 +128,7 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef) {
         const registration = fresh.get(device.ref.path);
         const uid = device.get("uid");
         return registration?.uid === uid && registration.token === token
-          && isActiveSmarsSales(fresh.get(accounts.get(uid).path))
+          && isActiveSmarsTalkToUsAccount(fresh.get(accounts.get(uid).path))
           && allowsTalkToUsPush(fresh.get(grants.get(uid).path));
       }));
       if (!batch.length) continue;
