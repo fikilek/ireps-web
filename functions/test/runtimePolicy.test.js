@@ -25,6 +25,7 @@ const talkToUsEndpoints = {
   deliverTalkToUsPush: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "eventTrigger" },
   markTalkToUsDevAlertRead: { maxInstances: 10, concurrency: 80, timeoutSeconds: 60, type: "callableTrigger" },
   openTalkToUsDevVoice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
+  saveTalkToUsSettings: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setTalkToUsPushRegistration: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
 };

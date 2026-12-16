@@ -3,7 +3,10 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
-import { requireActiveRoles } from "../auth/authority.js";
+import {
+  allowsTalkToUsPush, requireEnabledTalkToUsAuth, requireTalkToUsAccount,
+  talkToUsAccessCollection, talkToUsAccessDoc, talkToUsPushDevicesCollection,
+} from "./accessSettings.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
 
 const installationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -11,27 +14,27 @@ const expiredTokenCodes = new Set([
   "messaging/invalid-registration-token", "messaging/registration-token-not-registered",
 ]);
 const unconfirmedSendCodes = new Set(["messaging/server-unavailable", "messaging/internal-error", "messaging/unknown-error"]);
-const devices = "talk_to_us_push_devices";
-
-function inAppRecipients(db) {
-  return db.collection("talk_to_us_alert_recipients").where("enabled", "==", true);
-}
-
-function recipientUid(record) {
-  return record.channel === "inApp" && typeof record.destination === "string" && record.destination
-    ? record.destination : null;
-}
+const devices = talkToUsPushDevicesCollection;
+const accountRoles = ["SPU", "ADM"];
 
 async function isEligible(db, uid, auth) {
   try {
-    const [actor, account] = await Promise.all([
-      requireActiveRoles(db, uid, ["SPU", "ADM"]), auth.getUser(uid),
+    await Promise.all([
+      requireTalkToUsAccount(db, uid), requireEnabledTalkToUsAuth(auth, uid),
     ]);
-    return actor.employment?.serviceProvider?.id === "smarsId" && !account.disabled;
+    return true;
   } catch (error) {
-    if (["permission-denied", "auth/user-not-found"].includes(error.code)) return false;
+    if (error.code === "permission-denied") return false;
     throw error;
   }
+}
+
+async function adjustDeviceCount(db, transaction, uid, grant, delta) {
+  if (!grant.exists) return;
+  const count = grant.get("androidDeviceCount");
+  const previous = Number.isSafeInteger(count) && count >= 0 && count + delta >= 0
+    ? count : (await transaction.get(db.collection(devices).where("uid", "==", uid))).size;
+  transaction.update(grant.ref, { androidDeviceCount: previous + delta });
 }
 
 export async function updatePushRegistration(db, auth, uid, { installationId, enabled, token } = {}) {
@@ -41,33 +44,37 @@ export async function updatePushRegistration(db, auth, uid, { installationId, en
     (enabled && (typeof token !== "string" || !/^[\w:-]{20,4096}$/u.test(token)))) {
     throw new HttpsError("invalid-argument", "Invalid Talk To Us push registration.");
   }
-  if (enabled && !await isEligible(db, uid, auth)) {
-    throw new HttpsError("permission-denied", "Your account cannot receive Talk To Us alerts.");
-  }
+  if (enabled) await requireEnabledTalkToUsAuth(auth, uid);
   const ref = db.collection(devices).doc(installationId);
+  const grantRef = talkToUsAccessDoc(db, uid);
   await db.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (current && current.uid !== uid) {
       throw new HttpsError("permission-denied", "This push registration belongs to another account.");
     }
+    if (!enabled && !current) return;
+
+    const grant = await transaction.get(grantRef);
     if (!enabled) {
-      if (current) transaction.delete(ref);
+      await adjustDeviceCount(db, transaction, uid, grant, -1);
+      transaction.delete(ref);
       return;
     }
-    const eligibleRecipients = await transaction.get(inAppRecipients(db));
-    if (!eligibleRecipients.docs.some(doc => recipientUid(doc.data()) === uid)) {
+    await requireTalkToUsAccount(db, uid, accountRoles, transaction);
+    if (!allowsTalkToUsPush(grant.data())) {
       throw new HttpsError("permission-denied", "Your account cannot receive Talk To Us alerts.");
     }
+    if (!current) await adjustDeviceCount(db, transaction, uid, grant, 1);
     transaction.set(ref, { uid, token, updatedAt: FieldValue.serverTimestamp() });
   });
   return { enabled };
 }
 
 async function pushDevices(db, auth) {
-  const recipients = await inAppRecipients(db).get();
-  const uids = new Set(recipients.docs.map(doc => recipientUid(doc.data())).filter(Boolean));
-  const installationsByUid = await Promise.all([...uids].map(async uid => {
-    if (!await isEligible(db, uid, auth)) return [];
+  const recipients = await db.collection(talkToUsAccessCollection).where("pushEnabled", "==", true).get();
+  const installationsByUid = await Promise.all(recipients.docs.map(async grant => {
+    const uid = grant.id;
+    if (!allowsTalkToUsPush(grant.data()) || !await isEligible(db, uid, auth)) return [];
     const snapshot = await db.collection(devices).where("uid", "==", uid).get();
     return snapshot.docs;
   }));
@@ -77,7 +84,10 @@ async function pushDevices(db, auth) {
 async function removeExpiredToken(db, installations, token) {
   await Promise.all(installations.map(installation => db.runTransaction(async transaction => {
     const current = (await transaction.get(installation.ref)).data();
-    if (current?.token === token) transaction.delete(installation.ref);
+    if (current?.token !== token) return;
+    const grant = await transaction.get(talkToUsAccessDoc(db, current.uid));
+    await adjustDeviceCount(db, transaction, current.uid, grant, -1);
+    transaction.delete(installation.ref);
   })));
 }
 
@@ -106,9 +116,16 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef) {
 
     const tokens = [...byToken.keys()];
     let accepted = 0;
+    let attempted = 0;
     let unconfirmed = false;
     for (let offset = 0; offset < tokens.length; offset += 500) {
-      const batch = tokens.slice(offset, offset + 500);
+      const candidates = tokens.slice(offset, offset + 500);
+      const uids = new Set(candidates.flatMap(token => byToken.get(token).map(device => device.get("uid"))));
+      const grants = await db.getAll(...[...uids].map(uid => talkToUsAccessDoc(db, uid)));
+      const eligible = new Set(grants.filter(grant => allowsTalkToUsPush(grant.data())).map(grant => grant.id));
+      const batch = candidates.filter(token => byToken.get(token).some(device => eligible.has(device.get("uid"))));
+      if (!batch.length) continue;
+      attempted += batch.length;
       sendStarted = true;
       const result = await messaging.sendEachForMulticast({
         tokens: batch,
@@ -129,8 +146,8 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef) {
         await removeExpiredToken(db, byToken.get(token), token);
       }));
     }
-    if (!tokens.length) status = "SKIPPED";
-    else if (accepted === tokens.length) status = "PROVIDER_ACCEPTED";
+    if (!attempted) status = "SKIPPED";
+    else if (accepted === attempted) status = "PROVIDER_ACCEPTED";
     else if (accepted > 0 || unconfirmed) status = "UNCERTAIN";
   } catch {
     status = sendStarted ? "UNCERTAIN" : "FAILED";
