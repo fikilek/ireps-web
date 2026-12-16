@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { Navigate, useLocation, useParams } from "react-router-dom";
+import { Navigate, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
-import { canAccessTalkToUs, talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
+import { talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
 import "./talkToUsManagement.css";
 
@@ -76,10 +76,12 @@ function RegisterView({ uid }) {
 }
 
 export default function TalkToUsDevPage() {
-  const { uid, profile } = useAuth();
+  const { uid } = useAuth();
+  const { talkToUsAccess } = useOutletContext() || {};
   const { view } = useParams();
   const { search } = useLocation();
-  if (!canAccessTalkToUs(profile, db.app.options.projectId)) return <Navigate to="/access-denied" replace />;
+  if (talkToUsAccess === "loading") return <p role="status">Checking Talk To Us access…</p>;
+  if (talkToUsAccess !== "allowed") return <Navigate to="/access-denied" replace />;
 
   if (!talkToUsViews.some(item => item.id === view)) {
     return <Navigate to={registerPath + search} replace />;

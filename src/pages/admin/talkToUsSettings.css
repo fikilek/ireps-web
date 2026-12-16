@@ -1,0 +1,88 @@
+.talk-to-us-settings-link {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+}
+
+.talk-to-us-settings-link:hover {
+  border-color: #9ab9e8;
+}
+
+.talk-to-us-settings .header {
+  flex-wrap: wrap;
+}
+
+.talk-to-us-settings .talk-to-us-settings-back {
+  margin-bottom: 10px;
+}
+
+.talk-to-us-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.talk-to-us-settings-actions .btn:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.talk-to-us-settings .talk-to-us-settings-notice {
+  padding: 8px 0 12px;
+}
+
+.talk-to-us-settings-user {
+  display: grid;
+  gap: 3px;
+}
+
+.talk-to-us-settings-switch {
+  display: inline-flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+}
+
+.talk-to-us-settings-switch input {
+  appearance: none;
+  display: inline-grid;
+  align-items: center;
+  width: 35px;
+  height: 20px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid #8190a7;
+  border-radius: 12px;
+  background: #e2e8f0;
+  cursor: pointer;
+}
+
+.talk-to-us-settings-switch input::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0f172a45;
+}
+
+.talk-to-us-settings-switch input:checked {
+  border-color: var(--blue2);
+  background: var(--blue2);
+}
+
+.talk-to-us-settings-switch input:checked::before {
+  justify-self: end;
+}
+
+.talk-to-us-settings-switch input:focus-visible {
+  outline: 2px solid var(--blue2);
+  outline-offset: 3px;
+}
+
+.talk-to-us-settings-switch input:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}

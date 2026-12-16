@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { canAccessTalkToUs, talkToUsBase } from "../src/pages/registries/talkToUsNavigation.js";
+import { canAccessTalkToUs, canManageTalkToUsSettings, talkToUsBase } from "../src/pages/registries/talkToUsNavigation.js";
 
 const source = await readFile(new URL("../src/layouts/ConsoleLayout.jsx", import.meta.url), "utf8");
 const roles = source.slice(source.indexOf("const ALL_OPERATIONAL_ROLES"), source.indexOf("const APP_ENV_VALUE"));
@@ -41,17 +41,19 @@ test("Talk To Us is the only enquiry link and follows Account Registry", () => {
   assert.deepEqual(entries(sections).filter(item => item.path?.startsWith(talkToUsBase)), [link]);
 });
 
-test("Talk To Us is visible only to active SMARS SPU or Admin in the supported projects", () => {
+test("Talk To Us requires an active SMARS SPU or Admin with a grant", () => {
   const profile = (role, provider = "smarsId", accountStatus = "ACTIVE") => ({
     accountStatus, employment: { role, serviceProvider: { id: provider } },
   });
-  const visible = (role, user, project) => {
-    const allowed = canAccessTalkToUs(user, project);
+  const visible = (role, user, project, grant = { accessEnabled: true }) => {
+    const allowed = canAccessTalkToUs(user, project, grant);
     return entries(getVisibleSections(role, allowed)).some(item => item.path === enquiryRegisterPath);
   };
   for (const project of ["ireps2", "ireps-test", "ireps-5c3e9"]) {
     for (const role of ["SPU", "ADM"]) {
       assert.equal(visible(role, profile(role), project), true);
+      assert.equal(visible(role, profile(role), project, null), false);
+      assert.equal(visible(role, profile(role), project, { accessEnabled: false, pushEnabled: true }), false);
       assert.equal(visible(role, profile(role, "otherId"), project), false);
       assert.equal(visible(role, profile(role, "smarsId", "INACTIVE"), project), false);
     }
@@ -61,4 +63,7 @@ test("Talk To Us is visible only to active SMARS SPU or Admin in the supported p
   }
   assert.equal(visible("SPU", profile("SPU"), "unknown-project"), false);
   assert.equal(visible("SPU", null, "ireps2"), false);
+  assert.equal(canManageTalkToUsSettings(profile("SPU"), "ireps2"), true);
+  assert.equal(canManageTalkToUsSettings(profile("ADM"), "ireps2"), false);
+  assert.equal(canManageTalkToUsSettings(profile("SPU", "otherId"), "ireps2"), false);
 });

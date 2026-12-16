@@ -4,8 +4,9 @@ import { signOut } from "firebase/auth";
 
 import { useAuth } from "../auth/useAuth";
 import { useWarehouse } from "../context/WarehouseContext";
-import { auth, db } from "../firebase";
-import { canAccessTalkToUs, talkToUsBase } from "../pages/registries/talkToUsNavigation";
+import { auth } from "../firebase";
+import { talkToUsBase } from "../pages/registries/talkToUsNavigation";
+import { useTalkToUsAccess } from "../pages/registries/useTalkToUsAccess";
 
 const ALL_OPERATIONAL_ROLES = ["SPU", "ADM", "MNG", "SPV", "FWR"];
 const MANAGEMENT_ROLES = ["SPU", "ADM", "MNG", "SPV"];
@@ -592,7 +593,8 @@ export default function ConsoleLayout() {
   const [openGroups, setOpenGroups] = useState({});
   const [monitoringWardPcode, setMonitoringWardPcode] = useState("");
 
-  const { email, profile, role, serviceProvider, activeWorkbase } = useAuth();
+  const { uid, email, profile, role, serviceProvider, activeWorkbase } = useAuth();
+  const talkToUsAccess = useTalkToUsAccess(uid, profile);
   const { available, scope } = useWarehouse();
 
   const displayName = getDisplayName(profile, email);
@@ -624,7 +626,7 @@ export default function ConsoleLayout() {
     setMonitoringWardPcode("");
   }, [activeLmPcode]);
 
-  const visibleSections = getVisibleSections(role, canAccessTalkToUs(profile, db.app.options.projectId));
+  const visibleSections = getVisibleSections(role, talkToUsAccess === "allowed");
   const visibleNavItems = getFlatNavItems(visibleSections);
 
   const activeNavItem = getActiveNavItem(visibleNavItems, location.pathname);
@@ -827,6 +829,7 @@ export default function ConsoleLayout() {
           context={{
             monitoringWardPcode,
             setMonitoringWardPcode,
+            talkToUsAccess,
           }}
         />
       </main>

@@ -18,7 +18,10 @@ function VoiceClip({ enquiryId }) {
     const objectUrl = URL.createObjectURL(clip);
     const audio = player.current;
     audio.src = objectUrl;
-    return () => URL.revokeObjectURL(objectUrl);
+    return () => {
+      audio.pause();
+      URL.revokeObjectURL(objectUrl);
+    };
   }, [clip]);
 
   async function load() {

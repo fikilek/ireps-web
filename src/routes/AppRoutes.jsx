@@ -75,6 +75,7 @@ import MetersPage from "../pages/ward-scope/MetersPage";
 
 import ProfilePage from "../pages/profile/ProfilePage";
 import MreadStagingControllerPage from "../pages/admin/MreadStagingControllerPage";
+import TalkToUsSettingsPage, { AdminSettingsPage } from "../pages/admin/TalkToUsSettingsPage";
 import FwrMonitoringPage from "../pages/admin/FwrMonitoringPage";
 import UsersPage from "../pages/users/UsersPage";
 
@@ -834,10 +835,16 @@ export default function AppRoutes() {
             path="/admin/settings"
             element={
               <RoleRoute allowedRoles={ADMIN_ROLES}>
-                <ComingSoonPage
-                  title="Settings"
-                  description="LM scope settings and configuration."
-                />
+                <AdminSettingsPage />
+              </RoleRoute>
+            }
+          />
+
+          <Route
+            path="/admin/settings/talk-to-us"
+            element={
+              <RoleRoute allowedRoles={["SPU"]}>
+                <TalkToUsSettingsPage />
               </RoleRoute>
             }
           />
