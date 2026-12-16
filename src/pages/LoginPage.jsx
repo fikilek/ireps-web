@@ -38,10 +38,10 @@ export default function LoginPage() {
     const normalizedEmail = email.trim().toLowerCase();
 
     try {
-      await signInWithEmailAndPassword(auth, normalizedEmail, password);
+      await signInWithEmailAndPassword(auth, normalizedEmail, password.trim());
     } catch (error) {
       try {
-        setOfficeSetup(await beginOfficeInvitation(error, normalizedEmail, password));
+        setOfficeSetup(await beginOfficeInvitation(error, normalizedEmail, password.trim()));
         setPassword("");
       } catch {
         setErrorMessage("Login failed. Please check your email and password.");

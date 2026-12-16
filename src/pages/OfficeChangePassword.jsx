@@ -14,9 +14,9 @@ export default function OfficeChangePassword({ setup, onExit }) {
 
   function confirmChange(event) {
     event.preventDefault();
-    if (password.length < PASSWORD_MIN_LENGTH) {
+    if (password.trim().length < PASSWORD_MIN_LENGTH) {
       setMessage(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
-    } else if (password !== confirmation) {
+    } else if (password.trim() !== confirmation.trim()) {
       setMessage("The two passwords are not the same.");
     } else {
       setMessage("");
@@ -28,7 +28,7 @@ export default function OfficeChangePassword({ setup, onExit }) {
     if (saving) return;
     setStep("saving");
     try {
-      await finishOfficeInvitation(setup, password);
+      await finishOfficeInvitation(setup, password.trim());
     } catch (error) {
       setStep("form");
       setMessage(error.code === "functions/invalid-argument"
@@ -38,7 +38,7 @@ export default function OfficeChangePassword({ setup, onExit }) {
     }
 
     try {
-      await signInWithEmailAndPassword(auth, setup.email, password);
+      await signInWithEmailAndPassword(auth, setup.email, password.trim());
       onExit();
     } catch {
       onExit("Password changed. Sign in with your new password.");
