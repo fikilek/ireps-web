@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -6,24 +6,21 @@ import { requireActiveRoles } from "./authority.js";
 import { looksLikeEmail, normaliseEmail } from "./emailChange.js";
 
 const officeRoles = new Set(["ADM", "SALES"]);
-const officeProjects = new Set(["ireps2", "ireps-test", "ireps-5c3e9"]);
+const officeOrigins = Object.freeze({
+  ireps2: "https://ireps2.web.app",
+  "ireps-test": "https://ireps-test.web.app",
+  "ireps-5c3e9": "https://ireps-5c3e9.web.app",
+});
 const invitationCollection = "office_user_invitations";
-const otpAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const maxAttempts = 8;
-const attemptWindowMs = 15 * 60_000;
-const otpDurationMs = 24 * 60 * 60_000;
-const setupDurationMs = 15 * 60_000;
-// The setup callable times out after 60 seconds. Do not take over a write
-// while the original request can still be running.
-const passwordWriteTimeoutMs = 2 * 60_000;
+const linkDurationMs = 24 * 60 * 60_000;
+const linkTokenPattern = /^[A-Za-z0-9_-]{43}$/u;
+const invitationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+// A timed-out Cloud Run request can still be waiting for both Firebase Admin
+// Auth operations and their retries. Reclaim only after that retry envelope.
+const passwordWriteTimeoutMs = 15 * 60_000;
 
 function digest(purpose, value) {
   return createHash("sha256").update(JSON.stringify([purpose, value])).digest("hex");
-}
-
-function matchesDigest(purpose, value, expected) {
-  return typeof expected === "string" && /^[a-f0-9]{64}$/u.test(expected)
-    && timingSafeEqual(Buffer.from(digest(purpose, value), "hex"), Buffer.from(expected, "hex"));
 }
 
 function officeEmail(value) {
@@ -36,24 +33,42 @@ function officeEmail(value) {
 
 function personName(value) {
   const name = typeof value === "string" ? value.trim() : "";
+  // eslint-disable-next-line no-control-regex -- Account names cannot contain control characters.
   if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/u.test(name)) {
     throw new HttpsError("invalid-argument", "Enter a first name and surname.");
   }
   return name;
 }
 
-function normaliseOtp(value) {
-  return typeof value === "string" && value.length <= 32
-    ? value.toUpperCase().replace(/[\s-]/gu, "") : "";
-}
-
-function generateOtp() {
-  const secret = Array.from({ length: 16 }, () => otpAlphabet[randomInt(otpAlphabet.length)]).join("");
-  return secret.match(/.{4}/gu).join("-");
-}
-
 function invalidSetup() {
-  return new HttpsError("permission-denied", "The setup credential is invalid or has expired.");
+  return new HttpsError("permission-denied", "This setup link is invalid or has expired.");
+}
+
+function previousCredentialFields() {
+  return {
+    otpDigest: FieldValue.delete(),
+    otpExpiresAtMs: FieldValue.delete(),
+    setupDigest: FieldValue.delete(),
+    setupExpiresAtMs: FieldValue.delete(),
+    attemptCount: FieldValue.delete(),
+    attemptWindowAtMs: FieldValue.delete(),
+    setupStartedAt: FieldValue.delete(),
+  };
+}
+
+function clearSetupLink() {
+  return {
+    linkDigest: FieldValue.delete(),
+    linkExpiresAtMs: FieldValue.delete(),
+    ...previousCredentialFields(),
+  };
+}
+
+function issuedOrigin(projectId) {
+  if (!Object.hasOwn(officeOrigins, projectId)) {
+    throw new HttpsError("unavailable", "Office invitations are unavailable.");
+  }
+  return officeOrigins[projectId];
 }
 
 function invitationRef(db, email) {
@@ -114,7 +129,14 @@ async function adminWorkbases(db, role) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function issueOfficeInvitation(db, auth, actorUid, data, now = Date.now()) {
+function canReplacePendingLink(invite, now) {
+  return ["provisioning", "invited", "setup", "cancelled"].includes(invite.state)
+    || (invite.state === "writingPassword" && Number.isFinite(invite.passwordWriteStartedMs)
+      && now - invite.passwordWriteStartedMs >= passwordWriteTimeoutMs);
+}
+
+export async function issueOfficeInvitation(db, auth, actorUid, data, projectId, now = Date.now()) {
+  const origin = issuedOrigin(projectId);
   const actor = await requireInviter(db, db, actorUid);
   if ((await getAuthUser(auth, actorUid))?.disabled !== false) {
     throw new HttpsError("permission-denied", "A SMARS Super User must issue this invitation.");
@@ -135,7 +157,10 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, now = Date
     if (existing) {
       const sameAccount = existing.email === email && existing.role === role
         && existing.name === name && existing.surname === surname;
-      if (!sameAccount || !["provisioning", "invited", "setup"].includes(existing.state)) {
+      if (sameAccount && existing.state === "writingPassword" && !canReplacePendingLink(existing, now)) {
+        throw new HttpsError("aborted", "Password setup is in progress. Try again shortly.");
+      }
+      if (!sameAccount || !canReplacePendingLink(existing, now)) {
         throw new HttpsError("already-exists", "An account or invitation already uses this sign-in email.");
       }
       return existing;
@@ -150,8 +175,9 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, now = Date
   await ensureDisabledAuthUser(auth, reservation);
   const workbases = await adminWorkbases(db, role);
   const profileRef = db.collection("users").doc(reservation.uid);
-  const oneTimePassword = generateOtp();
-  const issuedTo = digest("otp", normaliseOtp(oneTimePassword));
+  const invitationId = randomUUID();
+  const linkToken = randomBytes(32).toString("base64url");
+  const linkDigest = digest("setup-link", linkToken);
 
   await db.runTransaction(async transaction => {
     await requireInviter(db, transaction, actorUid);
@@ -186,130 +212,164 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, now = Date
     transaction.update(ref, {
       state: "invited",
       revision: invite.revision + 1,
-      otpDigest: issuedTo,
-      otpExpiresAtMs: now + otpDurationMs,
-      setupDigest: FieldValue.delete(),
-      setupExpiresAtMs: FieldValue.delete(),
-      attemptCount: 0,
-      attemptWindowAtMs: now,
+      invitationId,
+      linkDigest,
+      linkExpiresAtMs: now + linkDurationMs,
+      passwordWriteId: FieldValue.delete(),
+      passwordWriteStartedMs: FieldValue.delete(),
+      ...previousCredentialFields(),
       lastInvitedAt: FieldValue.serverTimestamp(),
       lastInvitedByUid: actorUid,
     });
   });
-  return { success: true, uid: reservation.uid, oneTimePassword };
+  const setupUrl = new URL("/complete-invitation", origin);
+  setupUrl.hash = "token=" + linkToken;
+  return { uid: reservation.uid, invitationId, setupUrl: setupUrl.href };
 }
 
-function attemptsAllowed(invite, now) {
-  return now - invite.attemptWindowAtMs >= attemptWindowMs || invite.attemptCount < maxAttempts;
-}
+export async function cancelOfficeSetupLink(db, auth, actorUid, data, now = Date.now()) {
+  await requireInviter(db, db, actorUid);
+  if ((await getAuthUser(auth, actorUid))?.disabled !== false) {
+    throw new HttpsError("permission-denied", "A SMARS Super User must manage this invitation.");
+  }
+  const { uid, invitationId } = data ?? {};
+  if (typeof uid !== "string" || !invitationIdPattern.test(uid) || typeof invitationId !== "string"
+    || !invitationIdPattern.test(invitationId) || Object.keys(data).length !== 2) {
+    throw new HttpsError("invalid-argument", "Choose the invitation to cancel.");
+  }
 
-function recordSetupFailure(transaction, ref, invite, now) {
-  const newWindow = now - invite.attemptWindowAtMs >= attemptWindowMs;
-  transaction.update(ref, {
-    attemptCount: newWindow ? 1 : invite.attemptCount + 1,
-    attemptWindowAtMs: newWindow ? now : invite.attemptWindowAtMs,
-  });
-}
-
-export async function beginOfficeSetup(db, data, now = Date.now()) {
-  const ref = invitationRef(db, officeEmail(data?.email));
-  const otp = normaliseOtp(data?.oneTimePassword);
-  const setupToken = randomBytes(32).toString("base64url");
-  const accepted = await db.runTransaction(async transaction => {
-    const invite = (await transaction.get(ref)).data();
-    if (invite?.state !== "invited" || invite.otpExpiresAtMs <= now || !attemptsAllowed(invite, now)) {
-      return false;
+  const matching = db.collection(invitationCollection).where("invitationId", "==", invitationId).limit(2);
+  await db.runTransaction(async transaction => {
+    await requireInviter(db, transaction, actorUid);
+    const invitations = await transaction.get(matching);
+    const snapshot = invitations.size === 1 ? invitations.docs[0] : null;
+    const invite = snapshot?.data();
+    if (invite?.uid !== uid) {
+      throw new HttpsError("not-found", "This invitation is no longer current.");
     }
-    if (!matchesDigest("otp", otp, invite.otpDigest)) {
-      recordSetupFailure(transaction, ref, invite, now);
-      return false;
+    if (invite.state === "cancelled") return;
+    if (["writingPassword", "passwordSet"].includes(invite.state) && !canReplacePendingLink(invite, now)) {
+      throw new HttpsError("aborted", "Password setup is in progress. Try again shortly.");
+    }
+    if (!canReplacePendingLink(invite, now)) {
+      throw new HttpsError("failed-precondition", "Only a pending invitation can be cancelled.");
+    }
+    const [profileSnapshot, account] = await Promise.all([
+      transaction.get(db.collection("users").doc(uid)),
+      getAuthUser(auth, uid),
+    ]);
+    if (!pendingOfficeProfile(profileSnapshot.data(), invite) || account?.email !== invite.email || !account.disabled) {
+      throw new HttpsError("failed-precondition", "Only a pending invitation can be cancelled.");
     }
 
-    transaction.update(ref, {
-      state: "setup",
-      setupDigest: digest("setup", setupToken),
-      setupExpiresAtMs: now + setupDurationMs,
-      attemptCount: 0,
-      attemptWindowAtMs: now,
-      setupStartedAt: FieldValue.serverTimestamp(),
+    transaction.update(snapshot.ref, {
+      state: "cancelled",
+      cancelledAt: FieldValue.serverTimestamp(),
+      cancelledByUid: actorUid,
+      cancelledInvitationId: invitationId,
+      passwordWriteId: FieldValue.delete(),
+      passwordWriteStartedMs: FieldValue.delete(),
+      ...clearSetupLink(),
     });
-    return true;
   });
-  if (!accepted) throw invalidSetup();
-  return { setupToken };
+
+  return { cancelled: true };
 }
 
-async function claimPasswordSetup(db, ref, setupToken, password, now) {
+async function claimPasswordSetup(db, setupToken, password, now) {
   const writeId = randomUUID();
+  const linkDigest = digest("setup-link", setupToken);
+  const matching = db.collection(invitationCollection).where("linkDigest", "==", linkDigest).limit(2);
+
   return db.runTransaction(async transaction => {
-    const invite = (await transaction.get(ref)).data();
-    if (!invite || !["setup", "writingPassword", "passwordSet"].includes(invite.state)
-      || invite.setupExpiresAtMs <= now || !attemptsAllowed(invite, now)) return null;
-    if (!matchesDigest("setup", setupToken, invite.setupDigest)) {
-      recordSetupFailure(transaction, ref, invite, now);
-      return null;
-    }
-    if (setupToken === password || matchesDigest("otp", normaliseOtp(password), invite.otpDigest)) {
+    const invitations = await transaction.get(matching);
+    const snapshot = invitations.size === 1 ? invitations.docs[0] : null;
+    const invite = snapshot?.data();
+    if (!invite || !["invited", "writingPassword", "passwordSet"].includes(invite.state)
+      || !Number.isFinite(invite.linkExpiresAtMs) || invite.linkExpiresAtMs <= now) return null;
+    if (setupToken === password) {
       throw new HttpsError("invalid-argument", "Choose a password different from the setup credential.");
     }
+
     const profileRef = db.collection("users").doc(invite.uid);
     if (!pendingOfficeProfile((await transaction.get(profileRef)).data(), invite)) return null;
-    if (invite.state === "passwordSet") return { ...invite, profileRef };
-    if (invite.state === "writingPassword" && now - invite.passwordWriteStartedMs < passwordWriteTimeoutMs) {
+    const ref = snapshot.ref;
+    if (invite.state === "passwordSet") return { ...invite, profileRef, ref };
+    if (invite.state === "writingPassword" && !canReplacePendingLink(invite, now)) {
       throw new HttpsError("aborted", "Password setup is in progress. Try again shortly.");
     }
     transaction.update(ref, {
       state: "writingPassword", passwordWriteId: writeId, passwordWriteStartedMs: now,
     });
-    return { ...invite, state: "writingPassword", passwordWriteId: writeId, profileRef };
+    return { ...invite, state: "writingPassword", passwordWriteId: writeId, profileRef, ref };
   });
 }
 
-async function finishPasswordWrite(db, ref, invite, state) {
+function assertPasswordClaim(current, invite) {
+  if (current?.state !== "writingPassword" || current.passwordWriteId !== invite.passwordWriteId) {
+    throw new HttpsError("aborted", "Password setup changed. Start setup again.");
+  }
+}
+
+async function writeOfficePassword(db, auth, invite, password) {
+  // Hold the exact invitation lock during the Auth operation so a request that
+  // outlives its HTTP timeout cannot write across a cancel or reissue.
   await db.runTransaction(async transaction => {
-    const current = (await transaction.get(ref)).data();
-    if (current?.state !== "writingPassword" || current.passwordWriteId !== invite.passwordWriteId) {
-      throw new HttpsError("aborted", "Password setup changed. Start setup again.");
-    }
-    transaction.update(ref, {
-      state,
+    const current = (await transaction.get(invite.ref)).data();
+    assertPasswordClaim(current, invite);
+    const account = await getAuthUser(auth, invite.uid);
+    if (account?.email !== invite.email || !account.disabled) throw invalidSetup();
+
+    const changed = await auth.updateUser(invite.uid, { password, disabled: true });
+    if (changed.uid !== invite.uid || !changed.disabled) throw invalidSetup();
+    transaction.update(invite.ref, {
+      state: "passwordSet",
       passwordWriteId: FieldValue.delete(),
       passwordWriteStartedMs: FieldValue.delete(),
-      ...(state === "passwordSet" ? { passwordReplacedAt: FieldValue.serverTimestamp() } : {}),
+      passwordReplacedAt: FieldValue.serverTimestamp(),
+    });
+  }, { maxAttempts: 1 });
+}
+
+async function restoreInvitationAfterInvalidPassword(db, invite) {
+  await db.runTransaction(async transaction => {
+    const current = (await transaction.get(invite.ref)).data();
+    assertPasswordClaim(current, invite);
+    transaction.update(invite.ref, {
+      state: "invited",
+      passwordWriteId: FieldValue.delete(),
+      passwordWriteStartedMs: FieldValue.delete(),
     });
   });
 }
 
 export async function completeOfficeSetup(db, auth, data, now = Date.now()) {
-  const email = officeEmail(data?.email);
-  const setupToken = typeof data?.setupToken === "string" && data.setupToken.length === 43 ? data.setupToken : "";
-  const password = typeof data?.newPassword === "string" ? data.newPassword.trim() : "";
+  const { setupToken, newPassword } = data ?? {};
+  if (typeof setupToken !== "string" || !linkTokenPattern.test(setupToken) || Object.keys(data).length !== 2) {
+    throw invalidSetup();
+  }
+  const password = typeof newPassword === "string" ? newPassword.trim() : "";
   if (password.length < 8 || password.length > 4096) {
     throw new HttpsError("invalid-argument", "Choose a password with at least 8 characters.");
   }
-  const ref = invitationRef(db, email);
-  const invite = await claimPasswordSetup(db, ref, setupToken, password, now);
+  const invite = await claimPasswordSetup(db, setupToken, password, now);
   if (!invite) throw invalidSetup();
+  const { ref, email } = invite;
 
-  const account = await getAuthUser(auth, invite.uid);
-  if (account?.email !== email) throw invalidSetup();
   if (invite.state === "writingPassword") {
-    if (!account.disabled) throw invalidSetup();
     try {
-      // Temporaries were never set in Auth. The first real Auth password is
-      // the invitee's, and the account remains disabled during this write.
-      const changed = await auth.updateUser(invite.uid, { password, disabled: true });
-      if (changed.uid !== invite.uid || !changed.disabled) throw invalidSetup();
+      await writeOfficePassword(db, auth, invite, password);
     } catch (error) {
       if (["auth/invalid-password", "auth/password-does-not-meet-requirements"].includes(error.code)) {
-        await finishPasswordWrite(db, ref, invite, "setup");
+        await restoreInvitationAfterInvalidPassword(db, invite);
         throw new HttpsError("invalid-argument", "Choose a password that meets the password requirements.");
       }
       throw error;
     }
-    await finishPasswordWrite(db, ref, invite, "passwordSet");
   }
 
+  const account = await getAuthUser(auth, invite.uid);
+  if (account?.email !== email) throw invalidSetup();
   if (account.disabled) {
     const enabled = await auth.updateUser(invite.uid, { disabled: false });
     if (enabled.uid !== invite.uid || enabled.disabled) throw invalidSetup();
@@ -321,10 +381,11 @@ export async function completeOfficeSetup(db, auth, data, now = Date.now()) {
     ]);
     const current = invitationSnapshot.data();
     const profile = profileSnapshot.data();
-    if (current?.uid !== invite.uid || !current.passwordReplacedAt) throw invalidSetup();
-    if (current.state === "activated" && profile?.accountStatus === "ACTIVE") return;
+    if (current?.uid !== invite.uid || current.invitationId !== invite.invitationId || !current.passwordReplacedAt) {
+      throw invalidSetup();
+    }
     if (current.state !== "passwordSet" || !pendingOfficeProfile(profile, invite)
-      || !matchesDigest("setup", setupToken, current.setupDigest)) throw invalidSetup();
+      || current.linkDigest !== invite.linkDigest) throw invalidSetup();
 
     transaction.update(invite.profileRef, {
       accountStatus: "ACTIVE",
@@ -336,20 +397,15 @@ export async function completeOfficeSetup(db, auth, data, now = Date.now()) {
     transaction.update(ref, {
       state: "activated",
       activatedAt: FieldValue.serverTimestamp(),
-      otpDigest: FieldValue.delete(),
-      otpExpiresAtMs: FieldValue.delete(),
-      setupDigest: FieldValue.delete(),
-      setupExpiresAtMs: FieldValue.delete(),
-      attemptCount: FieldValue.delete(),
-      attemptWindowAtMs: FieldValue.delete(),
+      ...clearSetupLink(),
     });
   });
-  return { activated: true };
+  return { activated: true, email };
 }
 
 function officeCallable(handler) {
   return async request => {
-    if (!officeProjects.has(process.env.GCLOUD_PROJECT)) {
+    if (!Object.hasOwn(officeOrigins, process.env.GCLOUD_PROJECT)) {
       throw new HttpsError("unavailable", "Office invitations are unavailable.");
     }
     try {
@@ -363,15 +419,19 @@ function officeCallable(handler) {
 }
 
 export const inviteAdminUser = onCall(officeCallable(request =>
-  issueOfficeInvitation(getFirestore(), getAuth(), request.auth?.uid, request.data)));
+  issueOfficeInvitation(getFirestore(), getAuth(), request.auth?.uid, request.data, process.env.GCLOUD_PROJECT)));
 
 export const createAdminUser = onCall(officeCallable(() => {
   throw new HttpsError("failed-precondition", "Use the current office invitation to create an Admin or Sales account.");
 }));
 
 const setupRuntime = { maxInstances: 2, concurrency: 4, timeoutSeconds: 60 };
-export const beginOfficeInvitationSetup = onCall(setupRuntime, officeCallable(request =>
-  beginOfficeSetup(getFirestore(), request.data)));
+export const beginOfficeInvitationSetup = onCall(setupRuntime, officeCallable(() => {
+  throw invalidSetup();
+}));
+
+export const cancelOfficeInvitation = onCall(setupRuntime, officeCallable(request =>
+  cancelOfficeSetupLink(getFirestore(), getAuth(), request.auth?.uid, request.data)));
 
 export const completeOfficeInvitationSetup = onCall(setupRuntime, officeCallable(request =>
   completeOfficeSetup(getFirestore(), getAuth(), request.data)));

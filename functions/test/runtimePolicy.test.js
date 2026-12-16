@@ -21,6 +21,7 @@ const discovered = JSON.parse(result.stdout);
 const { stack } = discovered;
 const addedEndpoints = {
   beginOfficeInvitationSetup: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
+  cancelOfficeInvitation: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   completeOfficeInvitationSetup: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   deliverTalkToUsAcknowledgement: { maxInstances: 2, concurrency: 4, timeoutSeconds: 120, type: "eventTrigger" },
   deliverTalkToUsDevAlert: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "eventTrigger" },
