@@ -6,7 +6,7 @@ import { talkToUsProjects } from "./talkToUsProjects.js";
 
 export const talkToUsAccessCollection = "talk_to_us_access";
 export const talkToUsPushDevicesCollection = "talk_to_us_push_devices";
-const talkToUsRoles = ["SPU", "ADM"];
+const talkToUsRoles = ["SALES"];
 const maxChanges = 50;
 
 export async function requireTalkToUsAccount(db, uid, roles = talkToUsRoles, reader = db) {
@@ -30,15 +30,30 @@ export function talkToUsAccessDoc(db, uid) {
   return db.collection(talkToUsAccessCollection).doc(uid);
 }
 
+export function isActiveSmarsSales(profile) {
+  return profile?.accountStatus === "ACTIVE" && profile.employment?.role === "SALES"
+    && profile.employment?.serviceProvider?.id === "smarsId";
+}
+
+export async function permitsTalkToUsAccess(db, uid, reader = db) {
+  if (!validUid(uid)) return false;
+  const account = db.collection("users").doc(uid);
+  const grant = talkToUsAccessDoc(db, uid);
+  const [accountSnapshot, grantSnapshot] = await Promise.all(reader === db
+    ? [account.get(), grant.get()]
+    : [reader.get(account), reader.get(grant)]);
+  return isActiveSmarsSales(accountSnapshot.data()) && grantSnapshot.data()?.accessEnabled === true;
+}
+
 export function allowsTalkToUsPush(grant) {
   return grant?.accessEnabled === true && grant.pushEnabled === true;
 }
 
 export async function requireTalkToUsReader(db, auth, uid) {
-  await requireTalkToUsAccount(db, uid);
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to continue.");
   await requireEnabledTalkToUsAuth(auth, uid);
-  const grant = (await talkToUsAccessDoc(db, uid).get()).data();
-  if (grant?.accessEnabled !== true) {
+  const allowed = await db.runTransaction(transaction => permitsTalkToUsAccess(db, uid, transaction), { readOnly: true });
+  if (!allowed) {
     throw new HttpsError("permission-denied", "Your account cannot access Talk To Us enquiries.");
   }
 }

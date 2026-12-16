@@ -8,7 +8,7 @@ import { recordLifecycleNoAccess } from "../noAccess/recordLifecycleNoAccess.js"
 import { meterCountKeyForTrnType, outcomeMeansWorkWasDone } from "../registration/meterCounts.js";
 import { recordRefusedSubmission } from "../registration/refusedSubmissions.js";
 import { SYSTEM_FAULT_CODES } from "./systemFault.js";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 

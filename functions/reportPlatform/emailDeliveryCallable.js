@@ -1,7 +1,8 @@
 import { getApp } from "firebase-admin/app";
 import { getStorage } from "firebase-admin/storage";
 import { defineSecret } from "firebase-functions/params";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import nodemailer from "nodemailer";
 
 import { ReportPlatformError } from "./contract.js";

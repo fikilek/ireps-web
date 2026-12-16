@@ -1,4 +1,4 @@
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { getFirestore } from "firebase-admin/firestore";
 import { createSalesBatch } from "./sales-batch-creation.js";
 import { createProofCodec, salesBatchProofKey, callableFailure } from "./sales-batch-resolution.js";

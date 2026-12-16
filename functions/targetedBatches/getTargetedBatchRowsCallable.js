@@ -1,6 +1,7 @@
 import { exactSalesTbRef, resolveSalesTargetedBatchMembership } from "../salesAllMeters/sales-batch-policy.js";
 import { getFirestore, FieldPath } from "firebase-admin/firestore";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 
 import {
   TARGETED_BATCH_COLLECTIONS,

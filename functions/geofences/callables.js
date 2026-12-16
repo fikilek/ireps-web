@@ -1,7 +1,8 @@
 // /functions/geofences/callables.js
 
 
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { getFirestore } from "firebase-admin/firestore";
 import { createSalesBatchGeofence } from "../targetedBatches/sales-batch-geofence.js";
 import { createProofCodec, salesBatchProofKey, callableFailure } from "../targetedBatches/sales-batch-resolution.js";

@@ -4,7 +4,8 @@
 
 import admin from "firebase-admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../../auth/operationalCallable.js";
 import * as logger from "firebase-functions/logger";
 import { findSelectedAndBaseCycle } from "./mreadStagingCycleController.v2.js";
 

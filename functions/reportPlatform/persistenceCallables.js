@@ -1,6 +1,7 @@
 import { getApp } from "firebase-admin/app";
 import { getStorage } from "firebase-admin/storage";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 
 import { ReportPlatformError } from "./contract.js";
 import {

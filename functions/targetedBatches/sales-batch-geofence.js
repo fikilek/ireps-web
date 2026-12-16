@@ -1,4 +1,4 @@
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { getFirestore } from "firebase-admin/firestore";
 import { nonblank, validDocumentId } from "../salesAllMeters/sales-batch-policy.js";
 import { polygonFromPoints, normalizeBatchGeometry, strictlyInside, strictlyWithinWard } from "../geofences/sales-batch-geometry.js";

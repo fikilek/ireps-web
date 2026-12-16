@@ -2,7 +2,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { defineString } from "firebase-functions/params";
-import { requireActiveRoles } from "../auth/authority.js";
+import { permitsTalkToUsAccess, requireEnabledTalkToUsAuth } from "./accessSettings.js";
 import { devAlertChannels } from "./devChannels.js";
 import { talkToUsProjects } from "./talkToUsProjects.js";
 
@@ -63,13 +63,15 @@ export async function deliverDevAlert(db, jobRef, { register, sendMail, resolveI
 
     const alert = makeAlert(enquiry.data(), job.enquiryId, register);
     if (job.channel === "inApp") {
-      if (!await resolveInApp(recipient.destination)) {
-        await jobRef.update({ status: "SKIPPED", completedAt: FieldValue.serverTimestamp() });
-        return;
-      }
       await db.runTransaction(async tx => {
         const fresh = (await tx.get(jobRef)).data();
         if (fresh?.status !== "SENDING") return;
+        const current = (await tx.get(person.ref)).data();
+        if (!current?.enabled || current.channel !== "inApp" || current.destination !== recipient.destination
+          || !await resolveInApp(current.destination, tx)) {
+          tx.update(jobRef, { status: "SKIPPED", completedAt: FieldValue.serverTimestamp() });
+          return;
+        }
         const { text: _body, ...preview } = alert;
         tx.create(db.collection("talk_to_us_notifications").doc(jobRef.id), {
           ...preview, recipientUid: recipient.destination, readAt: null, createdAt: FieldValue.serverTimestamp(),
@@ -107,10 +109,11 @@ export const deliverTalkToUsDevAlert = onDocumentCreated({
   const db = getFirestore();
   await deliverDevAlert(db, event.data.ref, {
     register,
-    async resolveInApp(uid) {
+    async resolveInApp(uid, transaction) {
       try {
-        const [user, account] = await Promise.all([requireActiveRoles(db, uid, ["SPU", "ADM"]), getAuth().getUser(uid)]);
-        return user.employment?.serviceProvider?.id === "smarsId" && !account.disabled;
+        if (!await permitsTalkToUsAccess(db, uid, transaction)) return false;
+        await requireEnabledTalkToUsAuth(getAuth(), uid);
+        return true;
       } catch (error) {
         if (["unauthenticated", "permission-denied", "auth/user-not-found"].includes(error.code)) return false;
         throw error;

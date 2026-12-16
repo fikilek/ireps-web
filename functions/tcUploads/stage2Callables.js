@@ -1,4 +1,5 @@
-import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
+import { onRequest, HttpsError } from "firebase-functions/v2/https";
+import { assertOperationalCaller, onCall } from "../auth/operationalCallable.js";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { getAuth } from "firebase-admin/auth";
@@ -34,7 +35,9 @@ export const readTrnBgoSource=onRequest({cors:true,timeoutSeconds:540,memory:"51
   try {
     if(req.method!=="GET"){res.status(405).end();return;}
     const token=String(req.headers.authorization||"").replace(/^Bearer /,"");
-    const auth=await getAuth().verifyIdToken(token,true); const id=text(req.query.id);
+    const auth=await getAuth().verifyIdToken(token,true);
+    await assertOperationalCaller({uid:auth.uid,token:auth});
+    const id=text(req.query.id);
     if(!/^[a-f0-9]{64}$/.test(id))throw new Error("Invalid source identity");
     const db=getFirestore(),source=(await db.doc(`tc_source_files/${id}`).get()).data();
     if(!source?.committed||!source.generation)throw new Error("No committed archived source");

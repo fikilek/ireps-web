@@ -5,6 +5,7 @@ import { defineString } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
 import { devAlertChannels } from "./devChannels.js";
+import { permitsTalkToUsAccess } from "./accessSettings.js";
 import { talkToUsOrigins, talkToUsPushEnabledForProject } from "./talkToUsProjects.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
@@ -81,7 +82,8 @@ export const submitTalkToUsDev = onRequest({
     }
     const receipt = await acceptEnquiry(db, FieldValue.serverTimestamp, {
       enquiryRef, submissionKey: payload.submissionKey, fields: payload.fields, verifiedAudio,
-      requiredChannels: devAlertChannels, enabledChannels: devAlertChannels,
+      requiredChannels: [], enabledChannels: devAlertChannels,
+      permitsInAppRecipient: (uid, transaction) => permitsTalkToUsAccess(db, uid, transaction),
       queuePush: talkToUsPushEnabledForProject(process.env.GCLOUD_PROJECT),
     });
     if (receipt.replayed && verifiedAudio) {

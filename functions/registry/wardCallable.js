@@ -1,6 +1,6 @@
 // registry/wardCallable.js
 
-import { onCall } from "firebase-functions/v2/https";
+import { onCall } from "../auth/operationalCallable.js";
 import { rebuildWardRegistryForLm } from "./wardBuilder.js";
 
 /**
