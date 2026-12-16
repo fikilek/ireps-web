@@ -77,15 +77,17 @@ test("Talk To Us live listener, private records and opted-in push routing", { sk
   const { enquiryId } = await acceptEnquiry(db, FieldValue.serverTimestamp, {
     fields: { reasonCode: "feedback", name: "Sample", surname: "Enquiry", organisation: "Test", email: "visitor@example.org" },
     submissionKey, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
-    queuePush: true, queueAcknowledgement: true,
   });
   assert.deepEqual(await updated, [enquiryId, olderId]);
   assert.equal((await getDoc(doc(user("spu"), "talk_to_us_enquiries", enquiryId))).id, enquiryId);
   await assertFails(getDoc(doc(user("manager"), "talk_to_us_enquiries", enquiryId)));
   await assertFails(getDoc(doc(user("spu"), "talk_to_us_acknowledgement_outbox", enquiryId)));
+  assert.equal((await db.doc(`talk_to_us_acknowledgement_outbox/${enquiryId}`).get()).exists, false);
   unlisten();
 
   const jobRef = db.doc(`talk_to_us_push_outbox/${enquiryId}`);
+  assert.equal((await jobRef.get()).exists, false);
+  await jobRef.create({ enquiryId, status: "PENDING", createdAt: FieldValue.serverTimestamp() });
   const messages = [];
   const messaging = {
     async sendEachForMulticast(message) {

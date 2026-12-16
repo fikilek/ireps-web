@@ -106,13 +106,22 @@ test("incomplete delivery setup cannot acknowledge a new enquiry", async () => {
   assert.equal(documents.size, 0);
 });
 
-test("the DEV pilot queues only in-app alerts even with external recipients configured", async () => {
+test("website intake creates one enquiry and one in-app alert, with neither deferred job", async () => {
   const { db, documents } = fixture();
-  await acceptEnquiry(db, () => "server-timestamp", {
+  const args = {
     submissionKey, fields, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
+  };
+  const submit = () => acceptEnquiry(db, () => "server-timestamp", args);
+  const [first, replay] = await Promise.all([submit(), submit()]);
+  assert.deepEqual(replay, { enquiryId: first.enquiryId, replayed: true });
+  assert.deepEqual([...documents.keys()].map(path => path.split("/")[0]).sort(), [
+    "talk_to_us_alert_outbox", "talk_to_us_enquiries", "talk_to_us_submission_receipts",
+  ]);
+  const [job] = [...documents.values()].filter(value => value.channel);
+  assert.deepEqual(job, {
+    enquiryId: first.enquiryId, recipientId: "inApp", channel: "inApp", status: "PENDING",
+    createdAt: "server-timestamp",
   });
-  const jobs = [...documents.values()].filter(value => value.channel);
-  assert.deepEqual(jobs.map(job => job.channel), ["inApp"]);
 });
 
 test("accepted requests queue one push and one acknowledgement across concurrent replays", async () => {
