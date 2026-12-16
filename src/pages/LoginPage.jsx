@@ -4,8 +4,6 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 
 import { auth } from "../firebase";
 import { useAuth } from "../auth/useAuth";
-import { beginOfficeInvitation } from "../auth/officeInvitation";
-import OfficeChangePassword from "./OfficeChangePassword";
 import { enquiryRegisterPath } from "./registries/talkToUsNavigation";
 
 export default function LoginPage() {
@@ -17,8 +15,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
 
   const [busy, setBusy] = useState(false);
-  const [officeSetup, setOfficeSetup] = useState(null);
-  const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
   const destination = location.state?.from;
@@ -34,18 +30,12 @@ export default function LoginPage() {
     if (busy) return;
     setBusy(true);
     setErrorMessage("");
-    setNotice("");
     const normalizedEmail = email.trim().toLowerCase();
 
     try {
       await signInWithEmailAndPassword(auth, normalizedEmail, password.trim());
-    } catch (error) {
-      try {
-        setOfficeSetup(await beginOfficeInvitation(error, normalizedEmail, password.trim()));
-        setPassword("");
-      } catch {
-        setErrorMessage("Login failed. Please check your email and password.");
-      }
+    } catch {
+      setErrorMessage("Login failed. Please check your email and password.");
     } finally {
       setBusy(false);
     }
@@ -68,13 +58,6 @@ export default function LoginPage() {
 
   if (isAuthenticated && !isOnboardingComplete) {
     return <Navigate to="/pending-approval" replace />;
-  }
-
-  if (officeSetup) {
-    return <OfficeChangePassword setup={officeSetup} onExit={message => {
-      setOfficeSetup(null);
-      setNotice(message || "");
-    }} />;
   }
 
   return (
@@ -114,7 +97,6 @@ export default function LoginPage() {
             />
           </label>
 
-          {notice && <p role="status">{notice}</p>}
           {errorMessage && <p className="error-text" role="alert">{errorMessage}</p>}
 
           <button type="submit" disabled={busy}>

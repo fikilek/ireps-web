@@ -18,6 +18,7 @@ import AnomaliesDashboardPage from "../pages/dashboard/AnomaliesDashboardPage";
 import CustomerCategoriesDashboardPage from "../pages/dashboard/CustomerCategoriesDashboardPage";
 import CustomerCategoryDashboardPage from "../pages/dashboard/CustomerCategoryDashboardPage";
 import LoginPage from "../pages/LoginPage";
+import OfficeChangePassword from "../pages/OfficeChangePassword";
 import PendingApprovalPage from "../pages/PendingApprovalPage";
 
 import RegistryLandingPage from "../pages/registries/RegistryLandingPage";
@@ -107,6 +108,7 @@ export default function AppRoutes() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/complete-invitation" element={<OfficeChangePassword />} />
         <Route path="/pending-approval" element={<PendingApprovalPage />} />
 
         <Route

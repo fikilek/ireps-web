@@ -1,47 +1,69 @@
-import { useState } from "react";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { useLayoutEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { finishOfficeInvitation } from "../auth/officeInvitation";
-import { auth } from "../firebase";
 
 const PASSWORD_MIN_LENGTH = 8;
+const INVALID_LINK = "This setup link is invalid or expired. Ask your iREPS Super User for a new link.";
 
-export default function OfficeChangePassword({ setup, onExit }) {
+function readSetupToken(hash) {
+  const params = new URLSearchParams(hash.slice(1));
+  const tokens = params.getAll("token");
+  return tokens.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(tokens[0]) ? tokens[0] : "";
+}
+
+export default function OfficeChangePassword() {
+  const { hash } = useLocation();
+  return <OfficePasswordForm key={hash} hash={hash} />;
+}
+
+function OfficePasswordForm({ hash }) {
+  const [setupToken, setSetupToken] = useState(() => readSetupToken(hash));
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [step, setStep] = useState("form");
+  const [saving, setSaving] = useState(false);
+  const [activated, setActivated] = useState(false);
   const [message, setMessage] = useState("");
-  const saving = step === "saving";
 
-  function confirmChange(event) {
-    event.preventDefault();
-    if (password.trim().length < PASSWORD_MIN_LENGTH) {
-      setMessage(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
-    } else if (password.trim() !== confirmation.trim()) {
-      setMessage("The two passwords are not the same.");
-    } else {
-      setMessage("");
-      setStep("confirm");
+  useLayoutEffect(() => {
+    if (window.location.hash) {
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, "", pathname + search);
     }
-  }
+  }, []);
 
-  async function savePassword() {
-    if (saving) return;
-    setStep("saving");
-    try {
-      await finishOfficeInvitation(setup, password.trim());
-    } catch (error) {
-      setStep("form");
-      setMessage(error.code === "functions/invalid-argument"
-        ? "Choose a new password that differs from your one-time password."
-        : "Could not confirm the password change. Try again or return to Sign in.");
+  async function savePassword(event) {
+    event.preventDefault();
+    if (saving || !setupToken) return;
+    const newPassword = password.trim();
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      setMessage(`Password must be at least ${PASSWORD_MIN_LENGTH} characters.`);
+      return;
+    }
+    if (newPassword !== confirmation.trim()) {
+      setMessage("The two passwords are not the same.");
       return;
     }
 
+    setMessage("");
+    setSaving(true);
     try {
-      await signInWithEmailAndPassword(auth, setup.email, password.trim());
-      onExit();
-    } catch {
-      onExit("Password changed. Sign in with your new password.");
+      await finishOfficeInvitation(setupToken, newPassword);
+      setActivated(true);
+      setSetupToken("");
+      setPassword("");
+      setConfirmation("");
+    } catch (error) {
+      if (error.code === "functions/permission-denied") {
+        setSetupToken("");
+        setPassword("");
+        setConfirmation("");
+      } else if (error.code === "functions/invalid-argument") {
+        setMessage("Choose a password that meets the password requirements.");
+      } else {
+        setMessage("Could not save your password. Try again or reopen the original link.");
+      }
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -49,36 +71,32 @@ export default function OfficeChangePassword({ setup, onExit }) {
     <div className="page-center">
       <div className="login-card">
         <div className="brand-block">
-          <p className="eyebrow">iREPS Desktop</p>
-          <h1>Change your password</h1>
-          <p className="muted">Set a personal password to activate your account.</p>
-          <p>{setup.email}</p>
+          <h1>{activated ? "Account activated" : "Set your password"}</h1>
+          {activated ? (
+            <p className="muted">Sign in with your email address and the password you chose.</p>
+          ) : setupToken ? (
+            <p className="muted">Choose a password to activate your iREPS account.</p>
+          ) : (
+            <p className="error-text" role="alert">{INVALID_LINK}</p>
+          )}
         </div>
-        {step === "form" ? (
-          <form onSubmit={confirmChange} className="form-stack">
-            <label>New password
+        {setupToken && (
+          <form onSubmit={savePassword} className="form-stack">
+            <label>
+              New password
               <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH}
-                value={password} onChange={event => setPassword(event.target.value)} required />
+                value={password} onChange={event => setPassword(event.target.value)} required disabled={saving} />
             </label>
-            <label>Confirm new password
+            <label>
+              Confirm new password
               <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH}
-                value={confirmation} onChange={event => setConfirmation(event.target.value)} required />
+                value={confirmation} onChange={event => setConfirmation(event.target.value)} required disabled={saving} />
             </label>
             {message && <p className="error-text" role="alert">{message}</p>}
-            <button type="submit">Save new password</button>
-            <button type="button" className="secondary-button" onClick={() => onExit()}>Back to Sign in</button>
+            <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save new password"}</button>
           </form>
-        ) : (
-          <div className="form-stack">
-            <p>Use your personal password the next time you sign in. Change it now?</p>
-            <button type="button" onClick={savePassword} disabled={saving}>
-              {saving ? "Saving…" : "Change my password"}
-            </button>
-            <button type="button" className="secondary-button" onClick={() => setStep("form")} disabled={saving}>
-              Go back
-            </button>
-          </div>
         )}
+        {!saving && <Link to="/login" replace>Sign in</Link>}
       </div>
     </div>
   );
