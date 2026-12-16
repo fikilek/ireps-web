@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc } from "firebase/firestore";
 import { deleteApp, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { acceptEnquiry } from "../talkToUs/acceptEnquiry.js";
 import { dispatchTalkToUsPush, updatePushRegistration } from "../talkToUs/pushDelivery.js";
+import { talkToUsPushEnabledForProject } from "../talkToUs/talkToUsProjects.js";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
+const authEmulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const projectId = "demo-talk-to-us-mobile";
 const installationId = "83b61b73-77f4-4ced-a859-8d6adf29daae";
 const token = "test-fcm-token-not-a-real-token";
@@ -18,8 +21,11 @@ const smars = (role, id = "smarsId", accountStatus = "ACTIVE") => ({
 });
 const enquiries = client => query(collection(client, "talk_to_us_enquiries"), orderBy("receivedAt", "desc"));
 
-test("Talk To Us live listener, private records and opted-in push routing", { skip: !emulatorHost }, async t => {
+test("Talk To Us live listener, private records and opted-in push routing", {
+  skip: !emulatorHost || !authEmulatorHost,
+}, async t => {
   assert.match(emulatorHost, /^127\.0\.0\.1:\d+$/u);
+  assert.match(authEmulatorHost, /^127\.0\.0\.1:\d+$/u);
   const testEnv = await initializeTestEnvironment({
     projectId,
     firestore: {
@@ -51,13 +57,20 @@ test("Talk To Us live listener, private records and opted-in push routing", { sk
   await assertFails(getDocs(enquiries(testEnv.unauthenticatedContext().firestore())));
   assert.equal((await getDocs(enquiries(user("adm")))).size, 1);
 
-  const auth = { getUser: async () => ({ disabled: false }) };
+  const auth = getAuth(app);
+  await Promise.all(["spu", "adm", "manager"].map(uid => auth.createUser({ uid })));
+  await auth.createUser({ uid: "blocked", disabled: true });
+  await db.doc("users/blocked").set(smars("SPU"));
+  await assert.rejects(updatePushRegistration(db, auth, "blocked", { installationId, enabled: true, token }),
+    { code: "permission-denied" });
   await assert.rejects(updatePushRegistration(db, auth, "manager", { installationId, enabled: true, token }),
     { code: "permission-denied" });
   await assert.rejects(updatePushRegistration(db, auth, "adm", { installationId, enabled: true, token }),
     { code: "permission-denied" });
   await updatePushRegistration(db, auth, "spu", { installationId, enabled: true, token });
-  await assertFails(getDoc(doc(user("spu"), "talk_to_us_push_devices", installationId)));
+  const clientDevice = doc(user("spu"), "talk_to_us_push_devices", installationId);
+  await assertFails(getDoc(clientDevice));
+  await assertFails(setDoc(clientDevice, { uid: "spu", token }));
 
   let firstSnapshot;
   let secondSnapshot;
@@ -74,10 +87,13 @@ test("Talk To Us live listener, private records and opted-in push routing", { sk
   t.after(unlisten);
   assert.deepEqual(await initial, [olderId]);
 
-  const { enquiryId } = await acceptEnquiry(db, FieldValue.serverTimestamp, {
+  const submission = {
     fields: { reasonCode: "feedback", name: "Sample", surname: "Enquiry", organisation: "Test", email: "visitor@example.org" },
     submissionKey, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
-  });
+    queuePush: talkToUsPushEnabledForProject("ireps2"),
+  };
+  const { enquiryId } = await acceptEnquiry(db, FieldValue.serverTimestamp, submission);
+  assert.deepEqual(await acceptEnquiry(db, FieldValue.serverTimestamp, submission), { enquiryId, replayed: true });
   assert.deepEqual(await updated, [enquiryId, olderId]);
   assert.equal((await getDoc(doc(user("spu"), "talk_to_us_enquiries", enquiryId))).id, enquiryId);
   await assertFails(getDoc(doc(user("manager"), "talk_to_us_enquiries", enquiryId)));
@@ -86,8 +102,11 @@ test("Talk To Us live listener, private records and opted-in push routing", { sk
   unlisten();
 
   const jobRef = db.doc(`talk_to_us_push_outbox/${enquiryId}`);
-  assert.equal((await jobRef.get()).exists, false);
-  await jobRef.create({ enquiryId, status: "PENDING", createdAt: FieldValue.serverTimestamp() });
+  assert.equal((await jobRef.get()).data().status, "PENDING");
+  assert.equal((await db.collection("talk_to_us_push_outbox").get()).size, 1);
+  const clientJob = doc(user("spu"), "talk_to_us_push_outbox", enquiryId);
+  await assertFails(getDoc(clientJob));
+  await assertFails(setDoc(clientJob, { enquiryId, status: "PENDING" }));
   const messages = [];
   const messaging = {
     async sendEachForMulticast(message) {

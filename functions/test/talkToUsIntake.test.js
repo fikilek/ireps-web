@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptEnquiry, EnquiryReplayConflict } from "../talkToUs/acceptEnquiry.js";
 import { InvalidEnquiry, validateEnquiry } from "../talkToUs/validateEnquiry.js";
-import { talkToUsOrigins } from "../talkToUs/talkToUsProjects.js";
+import { talkToUsOrigins, talkToUsPushEnabledForProject } from "../talkToUs/talkToUsProjects.js";
 
 test("the website preview origins are accepted by DEV only", () => {
   const publicOrigin = "https://ireps.co.za";
@@ -106,7 +106,14 @@ test("incomplete delivery setup cannot acknowledge a new enquiry", async () => {
   assert.equal(documents.size, 0);
 });
 
-test("website intake creates one enquiry and one in-app alert, with neither deferred job", async () => {
+test("only the exact DEV project enables push delivery", () => {
+  assert.equal(talkToUsPushEnabledForProject("ireps2"), true);
+  for (const project of ["ireps-test", "ireps-5c3e9", "other-project", "", undefined]) {
+    assert.equal(talkToUsPushEnabledForProject(project), false);
+  }
+});
+
+test("website intake without push creates one enquiry and one in-app alert without an acknowledgement job", async () => {
   const { db, documents } = fixture();
   const args = {
     submissionKey, fields, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
@@ -121,6 +128,23 @@ test("website intake creates one enquiry and one in-app alert, with neither defe
   assert.deepEqual(job, {
     enquiryId: first.enquiryId, recipientId: "inApp", channel: "inApp", status: "PENDING",
     createdAt: "server-timestamp",
+  });
+});
+
+test("DEV website intake queues one push and no acknowledgement across concurrent replays", async () => {
+  const { db, documents } = fixture();
+  const args = {
+    submissionKey, fields, requiredChannels: ["inApp"], enabledChannels: ["inApp"],
+    queuePush: talkToUsPushEnabledForProject("ireps2"),
+  };
+  const submit = () => acceptEnquiry(db, () => "server-timestamp", args);
+  const [first, replay] = await Promise.all([submit(), submit()]);
+  assert.deepEqual(replay, { enquiryId: first.enquiryId, replayed: true });
+  assert.deepEqual([...documents.keys()].map(path => path.split("/")[0]).sort(), [
+    "talk_to_us_alert_outbox", "talk_to_us_enquiries", "talk_to_us_push_outbox", "talk_to_us_submission_receipts",
+  ]);
+  assert.deepEqual(documents.get("talk_to_us_push_outbox/" + first.enquiryId), {
+    enquiryId: first.enquiryId, status: "PENDING", createdAt: "server-timestamp",
   });
 });
 

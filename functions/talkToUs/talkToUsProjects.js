@@ -6,6 +6,10 @@ export const talkToUsProjects = Object.freeze({
   "ireps-5c3e9": ["https://ireps-5c3e9.web.app", "https://app.ireps.co.za"],
 });
 
+export function talkToUsPushEnabledForProject(project) {
+  return project === "ireps2";
+}
+
 export function talkToUsOrigins(project) {
   if (!Object.hasOwn(talkToUsProjects, project)) return [];
   const publicOrigin = "https://ireps.co.za";
