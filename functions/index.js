@@ -6352,7 +6352,7 @@ export const onMeterInstallationCallable = onCall(async (request) => {
   }
 });
 
-export { beginOfficeInvitationSetup, completeOfficeInvitationSetup, createAdminUser, inviteAdminUser } from "./auth/officeInvitations.js";
+export { beginOfficeInvitationSetup, cancelOfficeInvitation, completeOfficeInvitationSetup, createAdminUser, inviteAdminUser } from "./auth/officeInvitations.js";
 export { onWardSourceCountsWritten, onErfWardCountsWritten, onPremiseWardCountsWritten, onMeterWardCountsWritten, onTrnWardCountsWritten, recoverWardCounts } from "./registry/wardCountTriggers.js";
 
 export { onValidateTrnBgoStage1Callable } from './tcUploads/stage1Callable.js';
