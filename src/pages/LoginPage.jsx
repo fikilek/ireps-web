@@ -4,31 +4,48 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 
 import { auth } from "../firebase";
 import { useAuth } from "../auth/useAuth";
+import { beginOfficeInvitation } from "../auth/officeInvitation";
+import OfficeChangePassword from "./OfficeChangePassword";
+import { enquiryRegisterPath } from "./registries/talkToUsNavigation";
 
 export default function LoginPage() {
   const location = useLocation();
 
-  const { loading, isAuthenticated, isOnboardingComplete } = useAuth();
+  const { loading, isAuthenticated, isOnboardingComplete, role } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   const [busy, setBusy] = useState(false);
+  const [officeSetup, setOfficeSetup] = useState(null);
+  const [notice, setNotice] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
-  const fromPath = location.state?.from?.pathname || "/";
+  const destination = location.state?.from;
+  const fromPath = role === "SALES"
+    ? destination?.pathname?.startsWith("/talk-to-us/")
+      ? destination.pathname + (destination.search || "")
+      : enquiryRegisterPath
+    : destination?.pathname || "/";
 
   async function handleLogin(event) {
     event.preventDefault();
 
+    if (busy) return;
     setBusy(true);
     setErrorMessage("");
+    setNotice("");
+    const normalizedEmail = email.trim().toLowerCase();
 
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInWithEmailAndPassword(auth, normalizedEmail, password);
     } catch (error) {
-      console.error("Login failed:", error);
-      setErrorMessage("Login failed. Please check your email and password.");
+      try {
+        setOfficeSetup(await beginOfficeInvitation(error, normalizedEmail, password));
+        setPassword("");
+      } catch {
+        setErrorMessage("Login failed. Please check your email and password.");
+      }
     } finally {
       setBusy(false);
     }
@@ -51,6 +68,13 @@ export default function LoginPage() {
 
   if (isAuthenticated && !isOnboardingComplete) {
     return <Navigate to="/pending-approval" replace />;
+  }
+
+  if (officeSetup) {
+    return <OfficeChangePassword setup={officeSetup} onExit={message => {
+      setOfficeSetup(null);
+      setNotice(message || "");
+    }} />;
   }
 
   return (
@@ -90,7 +114,8 @@ export default function LoginPage() {
             />
           </label>
 
-          {errorMessage ? <p className="error-text">{errorMessage}</p> : null}
+          {notice && <p role="status">{notice}</p>}
+          {errorMessage && <p className="error-text" role="alert">{errorMessage}</p>}
 
           <button type="submit" disabled={busy}>
             {busy ? "Signing in..." : "Sign in"}

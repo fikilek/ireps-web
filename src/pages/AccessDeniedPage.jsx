@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 
 import { useAuth } from "../auth/useAuth";
+import { enquiryRegisterPath } from "./registries/talkToUsNavigation";
 
 export default function AccessDeniedPage() {
   const { role, email, serviceProvider } = useAuth();
@@ -41,8 +42,8 @@ export default function AccessDeniedPage() {
         </div>
       </div>
 
-      <Link className="text-link" to="/dashboard">
-        Return to dashboard
+      <Link className="text-link" to={role === "SALES" ? enquiryRegisterPath : "/dashboard"}>
+        {role === "SALES" ? "Return to Talk To Us" : "Return to dashboard"}
       </Link>
     </section>
   );

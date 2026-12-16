@@ -5,8 +5,6 @@ import { signOut } from "firebase/auth";
 import { useAuth } from "../auth/useAuth";
 import { useWarehouse } from "../context/WarehouseContext";
 import { auth } from "../firebase";
-import { talkToUsBase } from "../pages/registries/talkToUsNavigation";
-import { useTalkToUsAccess } from "../pages/registries/useTalkToUsAccess";
 
 const ALL_OPERATIONAL_ROLES = ["SPU", "ADM", "MNG", "SPV", "FWR"];
 const MANAGEMENT_ROLES = ["SPU", "ADM", "MNG", "SPV"];
@@ -186,12 +184,6 @@ const navSections = [
             label: "Account Registry",
             path: "/registries/accounts",
             allowedRoles: MANAGEMENT_ROLES,
-          },
-          {
-            label: "Talk To Us",
-            path: `${talkToUsBase}/enquiry-register`,
-            allowedRoles: ["SPU", "ADM"],
-            talkToUs: true,
           },
         ],
       },
@@ -447,25 +439,25 @@ function isItemAllowed(item, role) {
   return item.allowedRoles.includes(role);
 }
 
-function getVisibleItems(items = [], role, talkToUsAllowed) {
-  return items.filter((item) => isItemAllowed(item, role) && (!item.talkToUs || talkToUsAllowed));
+function getVisibleItems(items = [], role) {
+  return items.filter((item) => isItemAllowed(item, role));
 }
 
-function getVisibleGroups(groups = [], role, talkToUsAllowed) {
+function getVisibleGroups(groups = [], role) {
   return groups
     .map((group) => ({
       ...group,
-      items: getVisibleItems(group.items, role, talkToUsAllowed),
+      items: getVisibleItems(group.items, role),
     }))
     .filter((group) => group.items.length > 0);
 }
 
-function getVisibleSections(role, talkToUsAllowed) {
+function getVisibleSections(role) {
   return navSections
     .map((section) => ({
       ...section,
-      items: getVisibleItems(section.items || [], role, talkToUsAllowed),
-      groups: getVisibleGroups(section.groups || [], role, talkToUsAllowed),
+      items: getVisibleItems(section.items || [], role),
+      groups: getVisibleGroups(section.groups || [], role),
     }))
     .filter(
       (section) =>
@@ -532,8 +524,6 @@ function getActiveNavItem(items = [], pathname) {
 }
 
 function getPageTitle(activeNavItem, pathname) {
-  if (pathname === talkToUsBase || pathname.startsWith(talkToUsBase + "/")) return "Talk to Us";
-
   if (/^\/operations\/bgo\/[^/]+\/map$/.test(pathname)) {
     return "MD BGO Batch Map";
   }
@@ -588,13 +578,36 @@ function buildToggleKey(groupLabel) {
     .replace(/\s+/g, "-");
 }
 
+export function ConsoleBrand() {
+  const appEnvBadge = getEnvironmentBadgeConfig(APP_ENV_VALUE);
+  return (
+    <div className="sidebar-brand">
+      <div className="brand-mark">iR</div>
+
+      <div style={sidebarStyles.brandText}>
+        <h2>iREPS</h2>
+        <span
+          style={{
+            ...sidebarStyles.envBadge,
+            background: appEnvBadge.background,
+            color: appEnvBadge.color,
+            border: `1px solid ${appEnvBadge.borderColor}`,
+          }}
+          title={`iREPS Web environment: ${appEnvBadge.label}`}
+        >
+          {appEnvBadge.label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function ConsoleLayout() {
   const location = useLocation();
   const [openGroups, setOpenGroups] = useState({});
   const [monitoringWardPcode, setMonitoringWardPcode] = useState("");
 
-  const { uid, email, profile, role, serviceProvider, activeWorkbase } = useAuth();
-  const talkToUsAccess = useTalkToUsAccess(uid, profile);
+  const { email, profile, role, serviceProvider, activeWorkbase } = useAuth();
   const { available, scope } = useWarehouse();
 
   const displayName = getDisplayName(profile, email);
@@ -626,12 +639,11 @@ export default function ConsoleLayout() {
     setMonitoringWardPcode("");
   }, [activeLmPcode]);
 
-  const visibleSections = getVisibleSections(role, talkToUsAccess === "allowed");
+  const visibleSections = getVisibleSections(role);
   const visibleNavItems = getFlatNavItems(visibleSections);
 
   const activeNavItem = getActiveNavItem(visibleNavItems, location.pathname);
   const pageTitle = getPageTitle(activeNavItem, location.pathname);
-  const appEnvBadge = getEnvironmentBadgeConfig(APP_ENV_VALUE);
   const hideTopbarForRegistryRoutes =
     location.pathname === "/registries" ||
     location.pathname.startsWith("/registries/");
@@ -647,9 +659,7 @@ export default function ConsoleLayout() {
 
   function isOpenGroup(group, state = openGroups) {
     const key = buildToggleKey(group.label);
-    return state[key] ?? group.items.some((item) => (
-      item.talkToUs && (location.pathname === item.path || location.pathname.startsWith(item.path + "/"))
-    ));
+    return state[key] ?? false;
   }
 
   async function handleSignOut() {
@@ -660,24 +670,7 @@ export default function ConsoleLayout() {
     <div className="console-shell">
       <aside className="sidebar">
         <div className="sidebar-menu-shell">
-          <div className="sidebar-brand">
-            <div className="brand-mark">iR</div>
-
-            <div style={sidebarStyles.brandText}>
-              <h2>iREPS</h2>
-              <span
-                style={{
-                  ...sidebarStyles.envBadge,
-                  background: appEnvBadge.background,
-                  color: appEnvBadge.color,
-                  border: `1px solid ${appEnvBadge.borderColor}`,
-                }}
-                title={`iREPS Web environment: ${appEnvBadge.label}`}
-              >
-                {appEnvBadge.label}
-              </span>
-            </div>
-          </div>
+          <ConsoleBrand />
 
           <nav>
             {visibleSections.map((section, sectionIndex) => (
@@ -829,7 +822,6 @@ export default function ConsoleLayout() {
           context={{
             monitoringWardPcode,
             setMonitoringWardPcode,
-            talkToUsAccess,
           }}
         />
       </main>

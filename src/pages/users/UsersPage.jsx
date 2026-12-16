@@ -69,6 +69,7 @@ function getLineageServiceProviderIds(rootId, serviceProviders = []) {
 const ROLE_OPTIONS = [
   { value: "SPU", label: "Super User" },
   { value: "ADM", label: "Administrator" },
+  { value: "SALES", label: "Sales" },
   { value: "MNG", label: "Manager" },
   { value: "SPV", label: "Supervisor" },
   { value: "FWR", label: "Field Worker" },
@@ -278,15 +279,17 @@ function roleLabel(role) {
   return ROLE_OPTIONS.find((option) => option.value === code)?.label || code || "NAv";
 }
 
-function getAssignableRoleOptions(actorRole) {
+function getAssignableRoleOptions(actorRole, canAssignSales) {
   const normalizedActorRole = normalizeUpper(actorRole);
 
-  if (normalizedActorRole === "SPU") return ROLE_OPTIONS;
+  if (normalizedActorRole === "SPU") {
+    return ROLE_OPTIONS.filter(option => option.value !== "SALES" || canAssignSales);
+  }
 
   const actorLevel = ROLE_LEVEL[normalizedActorRole] || 0;
 
   return ROLE_OPTIONS.filter(
-    (option) => (ROLE_LEVEL[option.value] || 0) < actorLevel,
+    (option) => option.value !== "SALES" && (ROLE_LEVEL[option.value] || 0) < actorLevel,
   );
 }
 
@@ -335,9 +338,9 @@ function isStatusDisabled(status) {
   return value === "DISABLED" || value === "INACTIVE";
 }
 
-function EditRoleModal({ user, actorRole, onClose, onUpdateRole }) {
+function EditRoleModal({ user, actorRole, canAssignSales, onClose, onUpdateRole }) {
   const currentRole = normalizeUpper(user?.role);
-  const allowedRoleOptions = getAssignableRoleOptions(actorRole);
+  const allowedRoleOptions = getAssignableRoleOptions(actorRole, canAssignSales);
   const [newRole, setNewRole] = useState(currentRole);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -583,6 +586,7 @@ export default function UsersPage() {
     uid: actorUid,
     role: actorRole,
     serviceProvider: actorServiceProvider,
+    profile: actorProfile,
   } = useAuth();
   const [filters, setFilters] = useState({});
   const [serviceProviders, setServiceProviders] = useState(null);
@@ -634,6 +638,7 @@ export default function UsersPage() {
 
   const isPlatformViewer = PLATFORM_ROLES.includes(normalizeUpper(actorRole));
   const actorServiceProviderId = normalize(actorServiceProvider?.id);
+  const isSmarsSpu = actorRole === "SPU" && actorServiceProviderId === "smarsId" && actorProfile?.accountStatus === "ACTIVE";
   const lineageReady = isPlatformViewer || serviceProviders !== null;
   const lineageFailed = !isPlatformViewer && serviceProvidersFailed;
 
@@ -960,6 +965,7 @@ export default function UsersPage() {
         <EditRoleModal
           user={selectedRoleUser}
           actorRole={actorRole}
+          canAssignSales={isSmarsSpu && selectedRoleUser.serviceProviderId === "smarsId"}
           onClose={() => setRoleUser(null)}
           onUpdateRole={handleUpdateRole}
         />

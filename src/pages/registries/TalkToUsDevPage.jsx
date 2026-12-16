@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/useAuth";
 import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
-import { talkToUsBase, talkToUsViews } from "./talkToUsNavigation";
+import { enquiryRegisterPath, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
 import "./talkToUsManagement.css";
 
@@ -20,7 +20,8 @@ function useRows(factory) {
   const [error, setError] = useState(false);
   useEffect(() => {
     const stream = factory();
-    return onSnapshot(stream, snapshot => {
+    return onSnapshot(stream, { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       setError(false);
       setRows(snapshot.docs.map(snapshotDoc => ({ ...snapshotDoc.data(), id: snapshotDoc.id })));
     }, () => {
@@ -31,17 +32,16 @@ function useRows(factory) {
   return { rows, error };
 }
 
-const registerPath = `${talkToUsBase}/enquiry-register`;
-
 function enquiryLink(id) {
-  return `${registerPath}?enquiry=${encodeURIComponent(id)}`;
+  return `${enquiryRegisterPath}?enquiry=${encodeURIComponent(id)}`;
 }
 
 function usePersonalAlerts(uid) {
   const [alerts, setAlerts] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => onSnapshot(query(collection(db, "talk_to_us_notifications"), where("recipientUid", "==", uid)),
-    snapshot => {
+    { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
       setError(false);
       setAlerts(snapshot.docs.map(item => ({ ...item.data(), id: item.id }))
         .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
@@ -84,7 +84,7 @@ export default function TalkToUsDevPage() {
   if (talkToUsAccess !== "allowed") return <Navigate to="/access-denied" replace />;
 
   if (!talkToUsViews.some(item => item.id === view)) {
-    return <Navigate to={registerPath + search} replace />;
+    return <Navigate to={enquiryRegisterPath + search} replace />;
   }
 
   if (view === "activity") return <ActivityView uid={uid} />;

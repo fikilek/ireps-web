@@ -9,10 +9,8 @@ const roles = source.slice(source.indexOf("const ALL_OPERATIONAL_ROLES"), source
 const navigation = source.slice(source.indexOf("const navSections"), source.indexOf("const sidebarStyles"));
 const visibility = source.slice(source.indexOf("function isItemAllowed"), source.indexOf("function getFlatNavItems"));
 const { sections, getVisibleSections } = new Function(
-  "talkToUsBase",
   `${roles}\n${navigation}\n${visibility}\nreturn { sections: navSections, getVisibleSections };`,
-)(talkToUsBase);
-const enquiryRegisterPath = `${talkToUsBase}/enquiry-register`;
+)();
 function entries(value) {
   if (!value || typeof value !== "object") return [];
   return [value, ...Object.values(value).flatMap(entries)];
@@ -29,41 +27,30 @@ test("TRN BGO keeps its approved Adhoc Workorders label", () => {
   assert.equal(entries(sections).find(item => item.path === "/operations/trn-bgo").label, "Adhoc Workorders (Bulk)");
 });
 
-test("Talk To Us is the only enquiry link and follows Account Registry", () => {
-  const groups = sections.flatMap(section => section.groups || []);
-  assert.equal(groups.some(group => group.label.toLowerCase() === "talk to us"), false);
-  const registries = groups.find(group => group.label === "Registries");
-  const accounts = registries.items.findIndex(item => item.label === "Account Registry");
-  assert.notEqual(accounts, -1);
-  const link = registries.items[accounts + 1];
-  assert.equal(link.label, "Talk To Us");
-  assert.equal(link.path, enquiryRegisterPath);
-  assert.deepEqual(entries(sections).filter(item => item.path?.startsWith(talkToUsBase)), [link]);
+test("Talk To Us stays out of the operational navigation", () => {
+  assert.equal(entries(sections).some(item => item.path?.startsWith(talkToUsBase)), false);
+  assert.deepEqual(getVisibleSections("SALES"), []);
 });
 
-test("Talk To Us requires an active SMARS SPU or Admin with a grant", () => {
+test("only active SMARS Sales with a grant can read Talk To Us and only SMARS SPU can manage settings", () => {
   const profile = (role, provider = "smarsId", accountStatus = "ACTIVE") => ({
     accountStatus, employment: { role, serviceProvider: { id: provider } },
   });
-  const visible = (role, user, project, grant = { accessEnabled: true }) => {
-    const allowed = canAccessTalkToUs(user, project, grant);
-    return entries(getVisibleSections(role, allowed)).some(item => item.path === enquiryRegisterPath);
-  };
+  const grant = { accessEnabled: true };
   for (const project of ["ireps2", "ireps-test", "ireps-5c3e9"]) {
-    for (const role of ["SPU", "ADM"]) {
-      assert.equal(visible(role, profile(role), project), true);
-      assert.equal(visible(role, profile(role), project, null), false);
-      assert.equal(visible(role, profile(role), project, { accessEnabled: false, pushEnabled: true }), false);
-      assert.equal(visible(role, profile(role, "otherId"), project), false);
-      assert.equal(visible(role, profile(role, "smarsId", "INACTIVE"), project), false);
+    assert.equal(canAccessTalkToUs(profile("SALES"), project, grant), true);
+    assert.equal(canAccessTalkToUs(profile("SALES"), project, null), false);
+    assert.equal(canAccessTalkToUs(profile("SALES"), project, { pushEnabled: true }), false);
+    assert.equal(canAccessTalkToUs(profile("SALES", "otherId"), project, grant), false);
+    assert.equal(canAccessTalkToUs(profile("SALES", "smarsId", "PENDING"), project, grant), false);
+    for (const role of ["SPU", "ADM", "MNG", "SPV", "FWR"]) {
+      assert.equal(canAccessTalkToUs(profile(role), project, grant), false);
     }
-    for (const role of ["MNG", "SPV", "FWR", "Sales"]) {
-      assert.equal(visible(role, profile(role), project), false);
-    }
+    assert.equal(canManageTalkToUsSettings(profile("SPU"), project), true);
+    assert.equal(canManageTalkToUsSettings(profile("SALES"), project), false);
+    assert.equal(canManageTalkToUsSettings(profile("ADM"), project), false);
+    assert.equal(canManageTalkToUsSettings(profile("SPU", "otherId"), project), false);
   }
-  assert.equal(visible("SPU", profile("SPU"), "unknown-project"), false);
-  assert.equal(visible("SPU", null, "ireps2"), false);
-  assert.equal(canManageTalkToUsSettings(profile("SPU"), "ireps2"), true);
-  assert.equal(canManageTalkToUsSettings(profile("ADM"), "ireps2"), false);
-  assert.equal(canManageTalkToUsSettings(profile("SPU", "otherId"), "ireps2"), false);
+  assert.equal(canAccessTalkToUs(profile("SALES"), "unknown-project", grant), false);
+  assert.equal(canAccessTalkToUs(null, "ireps2", grant), false);
 });

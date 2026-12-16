@@ -1,9 +1,11 @@
 import TrnBgoSourcePage from "../pages/operations/TrnBgoSourcePage";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
+import { SalesProfile } from "../layouts/SalesConsole";
 
 import ProtectedRoute from "../auth/ProtectedRoute";
 import RoleRoute from "../auth/RoleRoute";
-import ConsoleLayout from "../layouts/ConsoleLayout";
+import AccountConsole from "../layouts/AccountConsole";
 
 import AccessDeniedPage from "../pages/AccessDeniedPage";
 import ComingSoonPage from "../pages/ComingSoonPage";
@@ -95,6 +97,11 @@ const ADMIN_ROLES = ["SPU", "ADM", "MNG"];
 const CREDIT_CONTROL_ROLES = ["MNG", "SPV"];
 const MREAD_STAGING_CONTROLLER_ROLES = ["SPU", "MNG", "SPV"];
 
+function AccountProfile() {
+  const { role } = useAuth();
+  return role === "SALES" ? <SalesProfile /> : <ProfilePage />;
+}
+
 export default function AppRoutes() {
   return (
     <BrowserRouter>
@@ -105,7 +112,7 @@ export default function AppRoutes() {
         <Route
           element={
             <ProtectedRoute>
-              <ConsoleLayout />
+              <AccountConsole />
             </ProtectedRoute>
           }
         >
@@ -114,7 +121,7 @@ export default function AppRoutes() {
           <Route
             path="/talk-to-us/:view?"
             element={
-              <RoleRoute allowedRoles={["SPU", "ADM"]}>
+              <RoleRoute allowedRoles={["SALES"]}>
                 <TalkToUsDevPage />
               </RoleRoute>
             }
@@ -852,8 +859,8 @@ export default function AppRoutes() {
           <Route
             path="/profile"
             element={
-              <RoleRoute allowedRoles={ALL_OPERATIONAL_ROLES}>
-                <ProfilePage />
+              <RoleRoute allowedRoles={[...ALL_OPERATIONAL_ROLES, "SALES"]}>
+                <AccountProfile />
               </RoleRoute>
             }
           />
