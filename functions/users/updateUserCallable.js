@@ -4,7 +4,7 @@ import * as logger from "firebase-functions/logger";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { assertManagedUser } from "../auth/authority.js";
-import { requireEnabledTalkToUsAuth, talkToUsAccessDoc, talkToUsPushDevicesCollection } from "../talkToUs/accessSettings.js";
+import { countTalkToUsPushDevices, requireEnabledTalkToUsAuth, talkToUsAccessDoc } from "../talkToUs/accessSettings.js";
 
 import {
   assertNotSelfRoleChange,
@@ -162,9 +162,7 @@ export const updateUserCallable = onCall(async (request) => {
         await assertTargetMayLeaveOperationalRole(db, targetUid, newRole, tx);
         const ref = talkToUsAccessDoc(db, targetUid);
         const grant = (await tx.get(ref)).data();
-        const deviceCount = grant?.androidDeviceCount ?? (await tx.get(
-          db.collection(talkToUsPushDevicesCollection).where("uid", "==", targetUid),
-        )).size;
+        const deviceCount = grant?.androidDeviceCount ?? await countTalkToUsPushDevices(db, tx, targetUid);
         tx.set(ref, {
           accessEnabled: false,
           pushEnabled: false,

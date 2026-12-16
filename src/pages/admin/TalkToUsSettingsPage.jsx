@@ -94,6 +94,7 @@ function AccessSettings() {
   const [notice, setNotice] = useState(null);
   const loading = !users || !grants;
   const changes = [...draft.values()];
+  const signedOutPush = db.app.options.projectId === "ireps2";
 
   const rows = loading ? [] : users.map(user => {
     const grant = grants.get(user.id);
@@ -179,7 +180,9 @@ function AccessSettings() {
       <header className="header">
         <div>
           <h1>Talk To Us</h1>
-          <p>Choose which Sales and SPU users can open enquiries and receive Android push notifications.</p>
+          <p>{signedOutPush
+            ? "Choose which Sales and SPU users can open enquiries and register an Android phone for push."
+            : "Choose which Sales and SPU users can open enquiries and receive Android push notifications."}</p>
         </div>
         <div className="talk-to-us-settings-actions">
           <button type="button" className="btn" disabled={saving || !changes.length}
@@ -189,7 +192,9 @@ function AccessSettings() {
         </div>
       </header>
       <div className="notice"><Icon name="info" />
-        <span>Android push requires Talk To Us access and opt-in on each phone.</span>
+        <span>{signedOutPush
+          ? "A registered Android phone can receive alerts after sign-out. The user opts in on the phone."
+          : "Android push requires Talk To Us access and opt-in on each phone."}</span>
       </div>
       {notice && <p className="talk-to-us-settings-notice" role={notice.error ? "alert" : "status"}>{notice.text}</p>}
       {error ? <div role="alert"><Empty title="Talk To Us settings unavailable" icon="inbox">

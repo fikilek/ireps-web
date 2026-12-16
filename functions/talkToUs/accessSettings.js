@@ -30,6 +30,15 @@ export function talkToUsAccessDoc(db, uid) {
   return db.collection(talkToUsAccessCollection).doc(uid);
 }
 
+export async function countTalkToUsPushDevices(db, transaction, uid) {
+  const collection = db.collection(talkToUsPushDevicesCollection);
+  const [legacy, enrolled] = await Promise.all([
+    transaction.get(collection.where("uid", "==", uid).select()),
+    transaction.get(collection.where("enrolledByUid", "==", uid).select()),
+  ]);
+  return new Set([...legacy.docs, ...enrolled.docs].map(device => device.id)).size;
+}
+
 export function isActiveSmarsTalkToUsAccount(profile) {
   return profile?.accountStatus === "ACTIVE" && talkToUsRoles.includes(profile.employment?.role)
     && profile.employment?.serviceProvider?.id === "smarsId";
@@ -107,7 +116,7 @@ export async function saveTalkToUsAccess(db, auth, actorUid, payload) {
 
       // The first grant may adopt device registrations created before this settings screen.
       const androidDeviceCount = existing?.androidDeviceCount
-        ?? (await transaction.get(db.collection(talkToUsPushDevicesCollection).where("uid", "==", uid))).size;
+        ?? await countTalkToUsPushDevices(db, transaction, uid);
       return { ref, accessEnabled, pushEnabled, androidDeviceCount };
     }));
 
