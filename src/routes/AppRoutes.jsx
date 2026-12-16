@@ -31,6 +31,7 @@ import MreadRegistryPage from "../pages/registries/MreadRegistryPage";
 import AccountsRegistryPage from "../pages/registries/AccountsRegistryPage";
 import MreadStagingPage from "../pages/registries/MreadStagingPage";
 import TalkToUsDevPage from "../pages/registries/TalkToUsDevPage";
+import { talkToUsReaderRoles } from "../pages/registries/talkToUsNavigation";
 
 import ReportsLandingPage from "../pages/reports/ReportsLandingPage";
 import GeneratedReportsPage from "../pages/reports/GeneratedReportsPage";
@@ -123,7 +124,7 @@ export default function AppRoutes() {
           <Route
             path="/talk-to-us/:view?"
             element={
-              <RoleRoute allowedRoles={["SALES"]}>
+              <RoleRoute allowedRoles={talkToUsReaderRoles}>
                 <TalkToUsDevPage />
               </RoleRoute>
             }

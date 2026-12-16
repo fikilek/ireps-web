@@ -1,5 +1,6 @@
 export const talkToUsBase = "/talk-to-us";
 export const enquiryRegisterPath = talkToUsBase + "/enquiry-register";
+export const talkToUsReaderRoles = ["SPU", "SALES"];
 export const talkToUsViews = [
   { id: "enquiry-register", label: "Enquiry Register" },
   { id: "activity", label: "Activity" },
@@ -13,7 +14,7 @@ function activeSmarsAccount(profile, projectId) {
 }
 
 export function eligibleForTalkToUs(profile, projectId) {
-  return activeSmarsAccount(profile, projectId) && profile.employment.role === "SALES";
+  return activeSmarsAccount(profile, projectId) && talkToUsReaderRoles.includes(profile.employment.role);
 }
 
 export function canManageTalkToUsSettings(profile, projectId) {

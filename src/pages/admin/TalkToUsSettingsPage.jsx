@@ -7,7 +7,7 @@ import IrepsTable from "../../components/table/IrepsTable";
 import { db, functions } from "../../firebase";
 import ComingSoonPage from "../ComingSoonPage";
 import { Empty, Icon } from "../registries/TalkToUsManagementParts";
-import { canManageTalkToUsSettings, eligibleForTalkToUs } from "../registries/talkToUsNavigation";
+import { canManageTalkToUsSettings, eligibleForTalkToUs, talkToUsReaderRoles } from "../registries/talkToUsNavigation";
 import "../registries/talkToUsManagement.css";
 import "./talkToUsSettings.css";
 
@@ -43,6 +43,7 @@ function userRow(document) {
     id: document.id,
     displayName: displayName || email || document.id,
     email,
+    role: data.employment?.role,
   };
 }
 
@@ -53,7 +54,7 @@ function useAccessDirectory() {
 
   useEffect(() => {
     const scopedUsers = query(collection(db, "users"), where("employment.serviceProvider.id", "==", "smarsId"),
-      where("employment.role", "==", "SALES"));
+      where("employment.role", "in", talkToUsReaderRoles));
     const confirmed = { includeMetadataChanges: true };
     const stopUsers = onSnapshot(scopedUsers, confirmed, snapshot => {
       setUsers(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites ? null : snapshot.docs
@@ -157,8 +158,8 @@ function AccessSettings() {
       value: row => row.displayName + " " + row.email, sortValue: row => row.displayName,
       render: row => <div className="talk-to-us-settings-user"><strong>{row.displayName}</strong>
         {row.email && row.email !== row.displayName && <small>{row.email}</small>}</div> },
-    { key: "role", label: "Role", filter: "select", filterOptions: ["Sales"],
-      value: () => "Sales" },
+    { key: "role", label: "Role", filter: "select", filterOptions: ["SPU", "Sales"],
+      value: row => row.role === "SALES" ? "Sales" : "SPU" },
     { key: "access", label: "Talk To Us access", filter: "select", filterOptions: switchOptions,
       value: row => switchText(row.accessEnabled),
       render: row => <PermissionSwitch label={"Talk To Us access for " + row.displayName}
@@ -178,7 +179,7 @@ function AccessSettings() {
       <header className="header">
         <div>
           <h1>Talk To Us</h1>
-          <p>Choose which Sales users can open enquiries and receive Android push notifications.</p>
+          <p>Choose which Sales and SPU users can open enquiries and receive Android push notifications.</p>
         </div>
         <div className="talk-to-us-settings-actions">
           <button type="button" className="btn" disabled={saving || !changes.length}

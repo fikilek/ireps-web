@@ -2,15 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { canAccessTalkToUs, canManageTalkToUsSettings, talkToUsBase } from "../src/pages/registries/talkToUsNavigation.js";
+import { canAccessTalkToUs, canManageTalkToUsSettings, enquiryRegisterPath } from "../src/pages/registries/talkToUsNavigation.js";
 
 const source = await readFile(new URL("../src/layouts/ConsoleLayout.jsx", import.meta.url), "utf8");
 const roles = source.slice(source.indexOf("const ALL_OPERATIONAL_ROLES"), source.indexOf("const APP_ENV_VALUE"));
 const navigation = source.slice(source.indexOf("const navSections"), source.indexOf("const sidebarStyles"));
 const visibility = source.slice(source.indexOf("function isItemAllowed"), source.indexOf("function getFlatNavItems"));
 const { sections, getVisibleSections } = new Function(
+  "enquiryRegisterPath",
   `${roles}\n${navigation}\n${visibility}\nreturn { sections: navSections, getVisibleSections };`,
-)();
+)(enquiryRegisterPath);
 function entries(value) {
   if (!value || typeof value !== "object") return [];
   return [value, ...Object.values(value).flatMap(entries)];
@@ -27,23 +28,30 @@ test("TRN BGO keeps its approved Adhoc Workorders label", () => {
   assert.equal(entries(sections).find(item => item.path === "/operations/trn-bgo").label, "Adhoc Workorders (Bulk)");
 });
 
-test("Talk To Us stays out of the operational navigation", () => {
-  assert.equal(entries(sections).some(item => item.path?.startsWith(talkToUsBase)), false);
-  assert.deepEqual(getVisibleSections("SALES"), []);
+test("Talk To Us follows Account Registry for SPU with a grant", () => {
+  const registry = entries(getVisibleSections("SPU", true)).find(item => item.label === "Registries");
+  const accountIndex = registry.items.findIndex(item => item.path === "/registries/accounts");
+  assert.equal(registry.items[accountIndex + 1].path, enquiryRegisterPath);
+
+  assert.equal(entries(getVisibleSections("SPU", false)).some(item => item.path === enquiryRegisterPath), false);
+  assert.equal(entries(getVisibleSections("ADM", true)).some(item => item.path === enquiryRegisterPath), false);
+  assert.deepEqual(getVisibleSections("SALES", true), []);
 });
 
-test("only active SMARS Sales with a grant can read Talk To Us and only SMARS SPU can manage settings", () => {
+test("only active SMARS Sales and SPU with a grant can read Talk To Us and only SMARS SPU can manage settings", () => {
   const profile = (role, provider = "smarsId", accountStatus = "ACTIVE") => ({
     accountStatus, employment: { role, serviceProvider: { id: provider } },
   });
   const grant = { accessEnabled: true };
   for (const project of ["ireps2", "ireps-test", "ireps-5c3e9"]) {
-    assert.equal(canAccessTalkToUs(profile("SALES"), project, grant), true);
-    assert.equal(canAccessTalkToUs(profile("SALES"), project, null), false);
-    assert.equal(canAccessTalkToUs(profile("SALES"), project, { pushEnabled: true }), false);
-    assert.equal(canAccessTalkToUs(profile("SALES", "otherId"), project, grant), false);
-    assert.equal(canAccessTalkToUs(profile("SALES", "smarsId", "PENDING"), project, grant), false);
-    for (const role of ["SPU", "ADM", "MNG", "SPV", "FWR"]) {
+    for (const role of ["SALES", "SPU"]) {
+      assert.equal(canAccessTalkToUs(profile(role), project, grant), true);
+      assert.equal(canAccessTalkToUs(profile(role), project, null), false);
+      assert.equal(canAccessTalkToUs(profile(role), project, { pushEnabled: true }), false);
+      assert.equal(canAccessTalkToUs(profile(role, "otherId"), project, grant), false);
+      assert.equal(canAccessTalkToUs(profile(role, "smarsId", "PENDING"), project, grant), false);
+    }
+    for (const role of ["ADM", "MNG", "SPV", "FWR"]) {
       assert.equal(canAccessTalkToUs(profile(role), project, grant), false);
     }
     assert.equal(canManageTalkToUsSettings(profile("SPU"), project), true);

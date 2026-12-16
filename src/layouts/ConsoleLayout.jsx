@@ -5,6 +5,8 @@ import { signOut } from "firebase/auth";
 import { useAuth } from "../auth/useAuth";
 import { useWarehouse } from "../context/WarehouseContext";
 import { auth } from "../firebase";
+import { enquiryRegisterPath, talkToUsBase } from "../pages/registries/talkToUsNavigation";
+import { useTalkToUsAccess } from "../pages/registries/useTalkToUsAccess";
 
 const ALL_OPERATIONAL_ROLES = ["SPU", "ADM", "MNG", "SPV", "FWR"];
 const MANAGEMENT_ROLES = ["SPU", "ADM", "MNG", "SPV"];
@@ -184,6 +186,12 @@ const navSections = [
             label: "Account Registry",
             path: "/registries/accounts",
             allowedRoles: MANAGEMENT_ROLES,
+          },
+          {
+            label: "Talk To Us",
+            path: enquiryRegisterPath,
+            allowedRoles: ["SPU"],
+            talkToUs: true,
           },
         ],
       },
@@ -439,25 +447,25 @@ function isItemAllowed(item, role) {
   return item.allowedRoles.includes(role);
 }
 
-function getVisibleItems(items = [], role) {
-  return items.filter((item) => isItemAllowed(item, role));
+function getVisibleItems(items = [], role, talkToUsAllowed) {
+  return items.filter((item) => isItemAllowed(item, role) && (!item.talkToUs || talkToUsAllowed));
 }
 
-function getVisibleGroups(groups = [], role) {
+function getVisibleGroups(groups = [], role, talkToUsAllowed) {
   return groups
     .map((group) => ({
       ...group,
-      items: getVisibleItems(group.items, role),
+      items: getVisibleItems(group.items, role, talkToUsAllowed),
     }))
     .filter((group) => group.items.length > 0);
 }
 
-function getVisibleSections(role) {
+function getVisibleSections(role, talkToUsAllowed) {
   return navSections
     .map((section) => ({
       ...section,
-      items: getVisibleItems(section.items || [], role),
-      groups: getVisibleGroups(section.groups || [], role),
+      items: getVisibleItems(section.items || [], role, talkToUsAllowed),
+      groups: getVisibleGroups(section.groups || [], role, talkToUsAllowed),
     }))
     .filter(
       (section) =>
@@ -524,6 +532,8 @@ function getActiveNavItem(items = [], pathname) {
 }
 
 function getPageTitle(activeNavItem, pathname) {
+  if (pathname === talkToUsBase || pathname.startsWith(talkToUsBase + "/")) return "Talk To Us";
+
   if (/^\/operations\/bgo\/[^/]+\/map$/.test(pathname)) {
     return "MD BGO Batch Map";
   }
@@ -607,7 +617,8 @@ export default function ConsoleLayout() {
   const [openGroups, setOpenGroups] = useState({});
   const [monitoringWardPcode, setMonitoringWardPcode] = useState("");
 
-  const { email, profile, role, serviceProvider, activeWorkbase } = useAuth();
+  const { uid, email, profile, role, serviceProvider, activeWorkbase } = useAuth();
+  const talkToUsAccess = useTalkToUsAccess(uid, profile);
   const { available, scope } = useWarehouse();
 
   const displayName = getDisplayName(profile, email);
@@ -639,7 +650,7 @@ export default function ConsoleLayout() {
     setMonitoringWardPcode("");
   }, [activeLmPcode]);
 
-  const visibleSections = getVisibleSections(role);
+  const visibleSections = getVisibleSections(role, talkToUsAccess === "allowed");
   const visibleNavItems = getFlatNavItems(visibleSections);
 
   const activeNavItem = getActiveNavItem(visibleNavItems, location.pathname);
@@ -821,6 +832,7 @@ export default function ConsoleLayout() {
         <Outlet
           context={{
             monitoringWardPcode,
+            talkToUsAccess,
             setMonitoringWardPcode,
           }}
         />
