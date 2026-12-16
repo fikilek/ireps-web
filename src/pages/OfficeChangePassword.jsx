@@ -1,9 +1,50 @@
-import { useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { finishOfficeInvitation } from "../auth/officeInvitation";
 
 const PASSWORD_MIN_LENGTH = 8;
 const INVALID_LINK = "This setup link is invalid or expired. Ask your iREPS Super User for a new link.";
+
+function PasswordField({ label, visibilityLabel, value, onChange, disabled }) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="office-password-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="office-password-input">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          autoComplete="new-password"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          minLength={PASSWORD_MIN_LENGTH}
+          value={value}
+          onChange={onChange}
+          required
+          disabled={disabled}
+        />
+        <button
+          type="button"
+          className="password-visibility-button"
+          aria-label={`${visible ? "Hide" : "Show"} ${visibilityLabel}`}
+          aria-controls={id}
+          disabled={disabled}
+          onClick={() => setVisible(current => !current)}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+            {visible && <path d="M4 4l16 16" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function readSetupToken(hash) {
   const params = new URLSearchParams(hash.slice(1));
@@ -82,16 +123,20 @@ function OfficePasswordForm({ hash }) {
         </div>
         {setupToken && (
           <form onSubmit={savePassword} className="form-stack">
-            <label>
-              New password
-              <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH}
-                value={password} onChange={event => setPassword(event.target.value)} required disabled={saving} />
-            </label>
-            <label>
-              Confirm new password
-              <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH}
-                value={confirmation} onChange={event => setConfirmation(event.target.value)} required disabled={saving} />
-            </label>
+            <PasswordField
+              label="New password"
+              visibilityLabel="new password"
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              disabled={saving}
+            />
+            <PasswordField
+              label="Confirm new password"
+              visibilityLabel="password confirmation"
+              value={confirmation}
+              onChange={event => setConfirmation(event.target.value)}
+              disabled={saving}
+            />
             {message && <p className="error-text" role="alert">{message}</p>}
             <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save new password"}</button>
           </form>

@@ -85,6 +85,43 @@ p {
   background: #1e293b;
 }
 
+.office-password-field {
+  display: grid;
+  gap: 8px;
+}
+
+.office-password-input {
+  position: relative;
+}
+
+.form-stack .office-password-input input {
+  min-height: 44px;
+  padding-inline-end: 48px;
+}
+
+.office-password-input input::-ms-reveal {
+  display: none;
+}
+
+.form-stack .password-visibility-button {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 1px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  color: #334155;
+}
+
+.password-visibility-button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -4px;
+}
+
 .error-text {
   margin: 0;
   color: #dc2626;
