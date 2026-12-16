@@ -120,6 +120,7 @@ async function ensureDisabledAuthUser(auth, invite) {
   if (!user || user.email !== invite.email || !user.disabled) {
     throw new HttpsError("already-exists", "An account already uses this sign-in email.");
   }
+  return user;
 }
 
 async function adminWorkbases(db, role) {
@@ -146,6 +147,7 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, projectId,
   const name = personName(data?.name);
   const surname = personName(data?.surname);
   const role = data?.role ?? "ADM";
+  const displayName = name + " " + surname;
   if (!officeRoles.has(role)) {
     throw new HttpsError("invalid-argument", "Choose Admin or Sales.");
   }
@@ -155,8 +157,7 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, projectId,
     await requireInviter(db, transaction, actorUid);
     const existing = (await transaction.get(ref)).data();
     if (existing) {
-      const sameAccount = existing.email === email && existing.role === role
-        && existing.name === name && existing.surname === surname;
+      const sameAccount = existing.email === email && existing.role === role;
       if (sameAccount && existing.state === "writingPassword" && !canReplacePendingLink(existing, now)) {
         throw new HttpsError("aborted", "Password setup is in progress. Try again shortly.");
       }
@@ -172,7 +173,7 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, projectId,
     return invite;
   });
 
-  await ensureDisabledAuthUser(auth, reservation);
+  const authUser = await ensureDisabledAuthUser(auth, reservation);
   const workbases = await adminWorkbases(db, role);
   const profileRef = db.collection("users").doc(reservation.uid);
   const invitationId = randomUUID();
@@ -189,14 +190,28 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, projectId,
       || invite.state !== reservation.state) {
       throw new HttpsError("aborted", "This invitation changed. Open it again.");
     }
-    if (profileSnapshot.exists && !pendingOfficeProfile(profileSnapshot.data(), invite)) {
+    const profile = profileSnapshot.data();
+    if (profileSnapshot.exists && !pendingOfficeProfile(profile, invite)) {
       throw new HttpsError("failed-precondition", "The invited account can no longer be set up.");
+    }
+    // Keep Auth and Firestore in sync under the current invitation lock. This
+    // operation only edits the display name of the reserved disabled Auth UID.
+    const currentAuth = profileSnapshot.exists ? await getAuthUser(auth, invite.uid) : authUser;
+    if (currentAuth?.email !== email || !currentAuth.disabled) {
+      throw new HttpsError("failed-precondition", "The invited account can no longer be set up.");
+    }
+    if (currentAuth.displayName !== displayName) {
+      const updatedAuth = await auth.updateUser(invite.uid, { displayName });
+      if (updatedAuth.uid !== invite.uid || updatedAuth.email !== email
+        || !updatedAuth.disabled || updatedAuth.displayName !== displayName) {
+        throw new HttpsError("failed-precondition", "The invited account can no longer be set up.");
+      }
     }
     if (!profileSnapshot.exists) {
       transaction.create(profileRef, {
         uid: invite.uid,
         accountStatus: "PENDING",
-        profile: { name, surname, displayName: name + " " + surname, email },
+        profile: { name, surname, displayName, email },
         employment: { role, level: 1, serviceProvider: { id: "smarsId", name: "Smars" } },
         access: { workbases, activeWorkbase: workbases[0] ?? null },
         onboarding: { status: "PENDING", mustChangePassword: true },
@@ -208,8 +223,19 @@ export async function issueOfficeInvitation(db, auth, actorUid, data, projectId,
           updatedByUid: actorUid,
         },
       });
+    } else if (profile.profile.name !== name || profile.profile.surname !== surname
+      || profile.profile.displayName !== displayName) {
+      transaction.update(profileRef, {
+        "profile.name": name,
+        "profile.surname": surname,
+        "profile.displayName": displayName,
+        "metadata.updatedAt": FieldValue.serverTimestamp(),
+        "metadata.updatedByUid": actorUid,
+      });
     }
     transaction.update(ref, {
+      name,
+      surname,
       state: "invited",
       revision: invite.revision + 1,
       invitationId,

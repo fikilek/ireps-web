@@ -98,22 +98,46 @@ test("office setup links invite, cancel, reissue and activate the exact pending 
   assert.equal((await row.get()).get("linkExpiresAtMs"), testNow + linkLifetime);
   assert.equal(JSON.stringify((await row.get()).data()).includes(initialToken), false);
 
-  await assert.rejects(cancelOfficeSetupLink(db, auth, "adm", cancelRequest(invite), testNow), permissionDenied);
-  await assert.rejects(cancelOfficeSetupLink(db, auth, "foreign", cancelRequest(invite), testNow), permissionDenied);
-  await assert.rejects(cancelOfficeSetupLink(db, auth, "spu", { ...cancelRequest(invite), uid: randomUUID() }, testNow), { code: "not-found" });
-  assert.deepEqual(await cancel(invite), { cancelled: true });
-  assert.deepEqual(await cancel(invite), { cancelled: true });
+  // Closing the dialog changes nothing on the server. Explicitly submitting the
+  // corrected name replaces the link while preserving the pending identity.
+  const correctedInput = { ...sales, email: sales.email.toUpperCase(), name: "Corrected", surname: "Person" };
+  const corrected = await issue(correctedInput);
+  const correctedToken = setupToken(corrected.setupUrl);
+  assert.equal(corrected.uid, invite.uid);
+  assert.notEqual(corrected.invitationId, invite.invitationId);
+  const correctedProfile = (await profile(invite.uid).get()).data();
+  assert.deepEqual(correctedProfile.profile, {
+    email: sales.email, name: "Corrected", surname: "Person", displayName: "Corrected Person",
+  });
+  assert.equal(correctedProfile.accountStatus, "PENDING");
+  assert.equal(correctedProfile.employment.role, "SALES");
+  const correctedAuth = await auth.getUser(invite.uid);
+  assert.equal(correctedAuth.displayName, "Corrected Person");
+  assert.equal(correctedAuth.disabled, true);
+  assert.equal((await row.get()).get("surname"), "Person");
   await assert.rejects(complete(initialToken), permissionDenied);
+  await assert.rejects(cancel(invite), { code: "not-found" });
+  await assert.rejects(issue({ ...correctedInput, role: "ADM" }), { code: "already-exists" });
+  const separate = await issue({ ...correctedInput, email: "separate-office@example.invalid" });
+  assert.notEqual(separate.uid, invite.uid);
+  assert.equal((await row.get()).get("invitationId"), corrected.invitationId);
+
+  await assert.rejects(cancelOfficeSetupLink(db, auth, "adm", cancelRequest(corrected), testNow), permissionDenied);
+  await assert.rejects(cancelOfficeSetupLink(db, auth, "foreign", cancelRequest(corrected), testNow), permissionDenied);
+  await assert.rejects(cancelOfficeSetupLink(db, auth, "spu", { ...cancelRequest(corrected), uid: randomUUID() }, testNow), { code: "not-found" });
+  assert.deepEqual(await cancel(corrected), { cancelled: true });
+  assert.deepEqual(await cancel(corrected), { cancelled: true });
+  await assert.rejects(complete(correctedToken), permissionDenied);
   assert.equal((await row.get()).get("linkDigest"), undefined);
   assert.equal((await profile(invite.uid).get()).get("accountStatus"), "PENDING");
   assert.equal((await auth.getUser(invite.uid)).disabled, true);
 
-  const reissued = await issue();
+  const reissued = await issue(correctedInput);
   const freshToken = setupToken(reissued.setupUrl);
   assert.equal(reissued.uid, invite.uid);
   assert.notEqual(reissued.invitationId, invite.invitationId);
   assert.notEqual(freshToken, initialToken);
-  assert.equal((await row.get()).get("cancelledInvitationId"), invite.invitationId);
+  assert.equal((await row.get()).get("cancelledInvitationId"), corrected.invitationId);
   await assert.rejects(cancel(invite), { code: "not-found" });
   await assert.rejects(complete(initialToken), permissionDenied);
   await assert.rejects(complete("a".repeat(43)), permissionDenied);

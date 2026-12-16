@@ -9,6 +9,7 @@ import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { acceptEnquiry } from "../talkToUs/acceptEnquiry.js";
 import { deliverDevAlert } from "../talkToUs/devDelivery.js";
+import { markTalkToUsDevAlertRead, openTalkToUsDevVoice } from "../talkToUs/devRead.js";
 import { permitsTalkToUsAccess, requireTalkToUsReader, saveTalkToUsAccess } from "../talkToUs/accessSettings.js";
 import { assertOperationalCaller } from "../auth/operationalCallable.js";
 import { updateUserCallable } from "../users/updateUserCallable.js";
@@ -49,7 +50,8 @@ test("Talk To Us live listener, private records and opted-in push routing", {
       rules: await readFile(new URL("../../firestore.rules", import.meta.url), "utf8"),
     },
   });
-  const app = initializeApp({ projectId });
+  const bucket = projectId + ".appspot.com";
+  const app = initializeApp({ projectId, storageBucket: bucket });
   const db = getFirestore(app);
   t.after(async () => {
     await testEnv.cleanup();
@@ -73,7 +75,7 @@ test("Talk To Us live listener, private records and opted-in push routing", {
     "users/blocked": smars("SALES"),
     [`talk_to_us_push_devices/${installationId}`]: { uid: "sales-one", token },
     "talk_to_us_alert_recipients/spu": { enabled: true, channel: "inApp", destination: "spu" },
-    "talk_to_us_access/spu": { accessEnabled: true, pushEnabled: true },
+    "talk_to_us_access/spu": { accessEnabled: false, pushEnabled: false },
     "talk_to_us_access/adm": { accessEnabled: true, pushEnabled: true },
     "trns/example": { fixture: true },
     "teams/example": { fixture: true },
@@ -103,6 +105,7 @@ test("Talk To Us live listener, private records and opted-in push routing", {
     const privateVoice = "talk_to_us_enquiries/test/voice.webm";
     const operationalAsset = "premises/premise/test.txt";
     const salesStorage = testEnv.authenticatedContext("sales-one", staleOrdinaryClaims).storage();
+    const spuStorage = testEnv.authenticatedContext("spu").storage();
     const adminStorage = testEnv.authenticatedContext("adm").storage();
     const pendingStorage = testEnv.authenticatedContext("office-pending", { role: "ADM" }).storage();
     await testEnv.withSecurityRulesDisabled(async context => {
@@ -115,6 +118,7 @@ test("Talk To Us live listener, private records and opted-in push routing", {
     await assertFails(uploadBytes(ref(pendingStorage, operationalAsset), new Uint8Array([3])));
     await assertFails(uploadBytes(ref(salesStorage, operationalAsset), new Uint8Array([3])));
     await assertFails(getBytes(ref(adminStorage, privateVoice)));
+    await assertFails(getBytes(ref(spuStorage, privateVoice)));
     await assertFails(getBytes(ref(salesStorage, privateVoice)));
   }
   await Promise.all(["manager", "foreign", "disabled"].map(uid => assertFails(getDocs(enquiries(user(uid))))));
@@ -145,7 +149,7 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   await grant("role-changing").delete();
   const save = (changes, actorUid = "spu") => saveTalkToUsAccess(db, auth, actorUid, { changes });
   await assert.rejects(save([change("sales-two", true, false)], "sales-two"), { code: "permission-denied" });
-  await assert.rejects(save([change("spu", true, false)]), { code: "permission-denied" });
+  await assert.rejects(save([change("spu", false, true)]), { code: "invalid-argument" });
   await assert.rejects(save([change("adm", true, false)]), { code: "permission-denied" });
   await assert.rejects(requireTalkToUsReader(db, auth, "spu"), { code: "permission-denied" });
   await assert.rejects(requireTalkToUsReader(db, auth, "adm"), { code: "permission-denied" });
@@ -326,4 +330,84 @@ test("Talk To Us live listener, private records and opted-in push routing", {
   await Promise.all([1, 2].map(() => updatePushRegistration(db, auth, "sales-one", { installationId, enabled: false })));
   assert.equal((await db.doc(`talk_to_us_push_devices/${installationId}`).get()).exists, false);
   assert.equal((await grant("sales-one").get()).get("androidDeviceCount"), 0);
+
+  // An existing SPU can manage permissions while their own enquiry access is off.
+  await save([change("spu", true, false)]);
+  await requireTalkToUsReader(db, auth, "spu");
+  await assert.rejects(updatePushRegistration(db, auth, "spu", { installationId, enabled: true, token }),
+    { code: "permission-denied" });
+
+  await save([change("spu", true, true, true, false)]);
+  await updatePushRegistration(db, auth, "spu", { installationId, enabled: true, token });
+  assert.equal((await grant("spu").get()).get("androidDeviceCount"), 1);
+
+  const readSpu = user("spu");
+  let resolveInitialSpu;
+  let resolveNextSpu;
+  let rejectSpuStream;
+  const initialSpu = new Promise(resolve => { resolveInitialSpu = resolve; });
+  const nextSpu = new Promise((resolve, reject) => { resolveNextSpu = resolve; rejectSpuStream = reject; });
+  const stopSpu = onSnapshot(enquiries(readSpu), snapshot => {
+    const newest = snapshot.docs[0]?.id;
+    if (newest === latest.enquiryId) resolveInitialSpu(newest);
+    else if (newest) resolveNextSpu(newest);
+  }, rejectSpuStream);
+  t.after(stopSpu);
+  assert.equal(await Promise.race([initialSpu, nextSpu]), latest.enquiryId);
+  const forSpu = await acceptEnquiry(db, FieldValue.serverTimestamp,
+    { ...submission, submissionKey: "1dbc69f7-f4a5-44b7-b427-ec111f22fd8c" });
+  assert.equal(await nextSpu, forSpu.enquiryId);
+  stopSpu();
+
+  const spuJobs = await db.collection("talk_to_us_alert_outbox").where("enquiryId", "==", forSpu.enquiryId).get();
+  assert.equal(spuJobs.size, 1);
+  await deliverDevAlert(db, spuJobs.docs[0].ref, inAppDelivery);
+  const spuNotice = doc(readSpu, "talk_to_us_notifications", spuJobs.docs[0].id);
+  assert.equal((await getDoc(spuNotice)).data().recipientUid, "spu");
+  await assertFails(getDoc(doc(user("adm"), "talk_to_us_notifications", spuJobs.docs[0].id)));
+
+  const inheritedProject = process.env.GCLOUD_PROJECT;
+  process.env.GCLOUD_PROJECT = "ireps2";
+  t.after(() => {
+    if (inheritedProject === undefined) delete process.env.GCLOUD_PROJECT;
+    else process.env.GCLOUD_PROJECT = inheritedProject;
+  });
+  const call = (callable, uid, data) => callable.run({ auth: { uid }, data });
+  const alertData = { id: spuJobs.docs[0].id };
+  assert.deepEqual(await call(markTalkToUsDevAlertRead, "spu", alertData), { ok: true });
+  assert.ok((await getDoc(spuNotice)).data().readAt);
+  await assert.rejects(call(markTalkToUsDevAlertRead, "adm", alertData), { code: "permission-denied" });
+
+  const voiceData = { enquiryId: forSpu.enquiryId };
+  if (storageEmulatorHost) {
+    const objectPath = `talk_to_us_enquiries/${forSpu.enquiryId}/recording`;
+    const voice = Buffer.from([1, 2, 3, 4]);
+    const contentType = "audio/webm";
+    await testEnv.withSecurityRulesDisabled(async context => {
+      const { metadata } = await uploadBytes(ref(context.storage("gs://" + bucket), objectPath), voice, { contentType });
+      await db.collection("talk_to_us_enquiries").doc(forSpu.enquiryId).update({
+        voiceClip: { objectPath, generation: metadata.generation, contentType, sizeBytes: voice.length },
+      });
+    });
+    await assertFails(getBytes(ref(testEnv.authenticatedContext("spu").storage("gs://" + bucket), objectPath)));
+    assert.deepEqual(await call(openTalkToUsDevVoice, "spu", voiceData), { contentType, data: voice.toString("base64") });
+    await assert.rejects(call(openTalkToUsDevVoice, "adm", voiceData), { code: "permission-denied" });
+  }
+
+  const spuPushJob = db.doc(`talk_to_us_push_outbox/${forSpu.enquiryId}`);
+  await dispatchTalkToUsPush(db, auth, {
+    async sendEachForMulticast(message) {
+      assert.deepEqual(message.tokens, [token]);
+      return { successCount: 1, responses: [{ success: true }] };
+    },
+  }, spuPushJob);
+  assert.equal((await spuPushJob.get()).get("status"), "PROVIDER_ACCEPTED");
+
+  await save([change("spu", false, false, true, true)]);
+  await assert.rejects(requireTalkToUsReader(db, auth, "spu"), { code: "permission-denied" });
+  await assertFails(getDoc(doc(readSpu, "talk_to_us_enquiries", forSpu.enquiryId)));
+  await assertFails(getDoc(spuNotice));
+  await assert.rejects(call(markTalkToUsDevAlertRead, "spu", alertData), { code: "permission-denied" });
+  await assert.rejects(call(openTalkToUsDevVoice, "spu", voiceData), { code: "permission-denied" });
+  assert.equal((await getDocs(settingsAccess)).size, 4);
 });
