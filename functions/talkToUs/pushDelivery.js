@@ -120,10 +120,16 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef) {
     let unconfirmed = false;
     for (let offset = 0; offset < tokens.length; offset += 500) {
       const candidates = tokens.slice(offset, offset + 500);
-      const uids = new Set(candidates.flatMap(token => byToken.get(token).map(device => device.get("uid"))));
-      const grants = await db.getAll(...[...uids].map(uid => talkToUsAccessDoc(db, uid)));
-      const eligible = new Set(grants.filter(grant => allowsTalkToUsPush(grant.data())).map(grant => grant.id));
-      const batch = candidates.filter(token => byToken.get(token).some(device => eligible.has(device.get("uid"))));
+      const installations = candidates.flatMap(token => byToken.get(token));
+      const grants = new Map(installations.map(device => [device.get("uid"), talkToUsAccessDoc(db, device.get("uid"))]));
+      const fresh = new Map((await db.getAll(...grants.values(), ...installations.map(device => device.ref)))
+        .map(snapshot => [snapshot.ref.path, snapshot.data()]));
+      const batch = candidates.filter(token => byToken.get(token).some(device => {
+        const registration = fresh.get(device.ref.path);
+        const uid = device.get("uid");
+        return registration?.uid === uid && registration.token === token
+          && allowsTalkToUsPush(fresh.get(grants.get(uid).path));
+      }));
       if (!batch.length) continue;
       attempted += batch.length;
       sendStarted = true;
