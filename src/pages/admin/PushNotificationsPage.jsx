@@ -214,7 +214,8 @@ function PushDirectory({ devices }) {
         <IrepsTable title={title} rows={rows} columns={columns} loading={loading}
           showDownloads={false} toolbar={actions} emptyText={devices ? "No devices registered." : "No users match the filters."} />
       )}
-      <dialog ref={modal} className="panel" style={{ width: "min(420px, 92%)" }}
+      <dialog ref={modal} className={switching ? "talk-to-us-switch-dialog" : "panel"}
+        style={switching ? undefined : { width: "min(420px, 92%)" }}
         aria-labelledby="push-device-dialog-title" aria-describedby={switching ? "push-device-switch-effect" : undefined}
         onCancel={event => {
           if (busy) event.preventDefault();
@@ -223,9 +224,10 @@ function PushDirectory({ devices }) {
         {dialog && <form onSubmit={editDevice} key={dialog.action} aria-busy={busy}>
           <h2 id="push-device-dialog-title">{switching ? `Turn Talk To Us ${featureText(dialog.on)}?`
             : dialog.action === "add" ? "Add device" : "Remove device?"}</h2>
-          {switching && <p id="push-device-switch-effect">{dialog.on
-            ? `Send new Talk To Us push notifications to ${dialog.number}?`
-            : `Stop sending new Talk To Us push notifications to ${dialog.number}?`}</p>}
+          {switching && <p id="push-device-switch-effect">
+            {dialog.on ? "Send new Talk To Us push notifications to" : "Stop sending new Talk To Us push notifications to"}{" "}
+            <strong>{dialog.number}</strong>?
+          </p>}
           {dialog.action === "add" && <label>Mobile number <input name="number" type="tel" required disabled={busy} /></label>}
           {dialog.action === "remove" && <p>{dialog.number}</p>}
           {busy && dialog.action === "add" && <p role="status">Waiting for the carrier to confirm SMS delivery…</p>}
