@@ -67,7 +67,7 @@ function PushDirectory({ devices }) {
     } catch (failure) {
       const expected = ["functions/already-exists", "functions/invalid-argument", "functions/aborted",
         "functions/permission-denied", "functions/not-found", "functions/failed-precondition",
-        "functions/unavailable"].includes(failure.code);
+        "functions/deadline-exceeded", "functions/unavailable"].includes(failure.code);
       setNotice({ error: true, message: expected ? failure.message : "Could not save. Try again." });
     } finally {
       setBusy(false);
