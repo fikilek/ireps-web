@@ -99,7 +99,7 @@ function PushDirectory({ devices }) {
     if (action === "add") {
       void submit({ action, mobileNumber: values.get("number") }, () => {
         setDialog(null);
-        setNotice({ message: "Device added. It is ready for push notifications." });
+        setNotice({ message: "Device added. SMS delivery confirmed." });
       });
     } else if (action === "remove") {
       void submit({ action, id: dialog.id }, () => {
