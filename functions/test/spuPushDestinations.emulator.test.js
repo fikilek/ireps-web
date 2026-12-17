@@ -13,7 +13,7 @@ import { managePushDestinations, managePushHandset } from "../talkToUs/spuPushDe
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = "demo-ireps-push-destinations";
 
-test("SPU Add uses carrier confirmation alone and validates Android push independently", { skip: !host, timeout: 25_000 }, async t => {
+test("SMS delivers the row and an Android link confirms push without enabling Talk To Us", { skip: !host, timeout: 25_000 }, async t => {
   assert.match(host, /^127\.0\.0\.1:\d+$/u);
   const app = initializeApp({ projectId }, projectId);
   const db = getFirestore(app);
@@ -142,24 +142,60 @@ test("SPU Add uses carrier confirmation alone and validates Android push indepen
   assert.equal(addedRow.verificationMethod, "CARRIER_SMS");
   assert.deepEqual(checks, []);
   assert.equal((await db.collection(privateBindings).doc(id).get()).exists, false);
-  await assert.rejects(add(), { code: "already-exists" });
-  assert.equal(smsCalls.length, 3);
+  assert.equal(addedRow.createdByUid, "spu");
+  assert.ok(addedRow.createdAt);
+  assert.ok(addedRow.smsDeliveredAt);
+  assert.equal(addedRow.updatedAt, undefined);
+  assert.equal(addedRow.pushConfirmedAt, undefined);
   await assertFails(getDoc(doc(spu, devices, "27820000002")));
 
   const switchDevice = (on, previous) => manage({ action: "devices", changes: [{ id, on, previous }] });
-  await switchDevice(true, false);
   assert.equal((await send())[1], "SKIPPED");
-  const androidData = { mobileNumber: report.phoneNumber, proof, pushStatus: "READY", installationId, deviceKey, token };
+  const androidData = { mobileNumber: report.phoneNumber, proof, confirmation: "SMS_LINK", installationId, deviceKey, token };
+  await assert.rejects(acceptAndroidVerification(db, { ...androidData, confirmation: undefined }, messenger),
+    { code: "permission-denied" });
   await assert.rejects(acceptAndroidVerification(db, { ...androidData, proof: "f".repeat(32) }, messenger),
     { code: "permission-denied" });
   rejectPushAddress = true;
   await assert.rejects(acceptAndroidVerification(db, androidData, messenger), { code: "failed-precondition" });
-  assert.equal((await row.get()).get("verificationMethod"), "CARRIER_SMS");
+  assert.equal((await row.get()).get("pushConfirmedAt"), undefined);
   rejectPushAddress = false;
-  assert.deepEqual(await acceptAndroidVerification(db, androidData, messenger), { verified: true });
+
+  // A fresh link preserves the existing row, and a tap can arrive before the DLR.
+  await proofRecord.update({ expiresAt: new Date(Date.now() - 1) });
+  smsSubmitted = Promise.withResolvers();
+  const resending = add();
+  const resend = await smsSubmitted.promise;
+  await assert.rejects(acceptAndroidVerification(db, androidData, messenger), { code: "permission-denied" });
+  const ready = Promise.withResolvers();
+  const stopReady = onSnapshot(readyDevices(spu), snapshot => {
+    if (snapshot.docs[0]?.get("pushConfirmedAt")) ready.resolve(snapshot.docs[0].data());
+  }, ready.reject);
+  t.after(stopReady);
+  const confirm = { ...androidData, proof: resend.proof };
+  const confirming = acceptAndroidVerification(db, confirm, messenger);
+  assert.equal((await row.get()).get("pushConfirmedAt"), undefined);
+  await acceptCarrierDelivery(db, { ...resend.report, status: "DELIVRD" });
+  assert.deepEqual(await resending, { added: false, resent: true });
+  assert.deepEqual(await confirming, { verified: true });
+  const confirmed = await ready.promise;
+  assert.equal(confirmed.talkToUs, false);
+  assert.equal(confirmed.updatedAt, undefined);
+  assert.equal(confirmed.createdByUid, addedRow.createdByUid);
+  assert.ok(confirmed.createdAt.isEqual(addedRow.createdAt));
+  assert.equal((await send())[1], "SKIPPED");
+  assert.deepEqual(await acceptAndroidVerification(db, confirm, messenger), { verified: true });
+  await assert.rejects(acceptAndroidVerification(db, { ...confirm, installationId: randomUUID() }, messenger),
+    { code: "permission-denied" });
   assert.deepEqual(checks, [token, token]);
   assert.equal((await proofRecord.get()).exists, false);
+  await assert.rejects(add(), { code: "already-exists" });
   assert.deepEqual(await managePushHandset(db, { id, token, deviceKey }), { paired: true });
+  await switchDevice(true, false);
+  const changed = (await row.get()).data();
+  assert.equal(changed.updatedByUid, "spu");
+  assert.ok(changed.updatedAt);
+  assert.equal(changed.createdAt.toMillis(), addedRow.createdAt.toMillis());
   const [enquiryId, status] = await send();
   assert.equal(status, "PROVIDER_ACCEPTED");
   assert.deepEqual(calls, [{

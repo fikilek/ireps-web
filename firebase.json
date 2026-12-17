@@ -13,7 +13,7 @@
   "hosting": {
     "target": "ireps-web",
     "public": "dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": ["firebase.json", "**/.git/**", "**/node_modules/**"],
     "rewrites": [
       {
         "source": "**",

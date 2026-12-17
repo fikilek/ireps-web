@@ -5,6 +5,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import IrepsTable from "../../components/table/IrepsTable";
 import { db, functions } from "../../firebase";
+import { formatSastDateTime } from "../../utils/formatSastDateTime";
 import { canManageTalkToUsSettings } from "../registries/talkToUsNavigation";
 import "../registries/talkToUsManagement.css";
 import "./talkToUsSettings.css";
@@ -31,9 +32,31 @@ function useDirectory(path) {
   return { snapshot, error };
 }
 
+function accountName(row) {
+  const profile = row.profile ?? {};
+  return profile.displayName?.trim() || [profile.name, profile.surname].filter(Boolean).join(" ").trim()
+    || profile.email || row.email || row.id;
+}
+
+function timestamp(value) {
+  return value ? formatSastDateTime(value) + " SAST" : "";
+}
+
+function dateColumn(key, label, status) {
+  return {
+    key, label, filter: "text",
+    value: row => [status(row), timestamp(row[key])].filter(Boolean).join(" "),
+    sortValue: row => row[key]?.toMillis() ?? 0,
+    render: row => <div className="talk-to-us-settings-user">
+      <strong>{status(row)}</strong>{row[key] && <small>{timestamp(row[key])}</small>}
+    </div>,
+  };
+}
+
 function PushDirectory({ devices }) {
   const directory = useDirectory(devices ? "push_notification_devices" : "users");
   const policies = useDirectory(devices ? null : "push_notification_users");
+  const actors = useDirectory(devices ? "users" : null);
   const [changes, setChanges] = useState(new Map());
   const [selected, setSelected] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -44,12 +67,21 @@ function PushDirectory({ devices }) {
   const loading = !directory.snapshot || (!devices && !policies.snapshot);
   const error = directory.error || (!devices && policies.error);
   const grants = new Map((policies.snapshot ?? []).map(row => [row.id, row.talkToUs === true]));
+  const names = new Map((actors.snapshot ?? []).map(actor => [actor.id, accountName(actor)]));
   const rows = (loading ? [] : directory.snapshot).map(row => {
-    const profile = row.profile ?? {};
-    const name = profile.displayName?.trim() || [profile.name, profile.surname].filter(Boolean).join(" ").trim()
-      || profile.email || row.email || row.id;
     const previous = devices ? row.talkToUs === true : grants.get(row.id) === true;
-    return { ...row, name, role: roleText(row.employment?.role ?? row.role), previous, on: changes.get(row.id)?.on ?? previous };
+    const legacyCreation = !row.createdByUid && row.createdAt && row.updatedAt
+      && row.createdAt.isEqual(row.updatedAt);
+    const creator = row.createdByUid || (legacyCreation ? row.updatedByUid : null);
+    return {
+      ...row,
+      name: accountName(row), role: roleText(row.employment?.role ?? row.role),
+      previous, on: changes.get(row.id)?.on ?? previous,
+      smsDeliveredAt: row.smsDeliveredAt ?? (row.verificationMethod === "CARRIER_SMS" ? row.createdAt : null),
+      createdByName: names.get(creator) ?? creator ?? "Unavailable",
+      lastSettingsChangeAt: legacyCreation ? null : row.updatedAt,
+      updatedByName: names.get(row.updatedByUid) ?? row.updatedByUid ?? "Unavailable",
+    };
   });
   const current = rows.find(row => row.id === selected);
 
@@ -97,9 +129,11 @@ function PushDirectory({ devices }) {
     const values = new FormData(event.currentTarget);
     const action = dialog.action;
     if (action === "add") {
-      void submit({ action, mobileNumber: values.get("number") }, () => {
+      void submit({ action, mobileNumber: values.get("number") }, result => {
         setDialog(null);
-        setNotice({ message: "Device added. SMS delivery confirmed." });
+        setNotice({ message: result.resent
+          ? "New confirmation link sent. SMS delivery confirmed."
+          : "Device added. SMS delivery confirmed." });
       });
     } else if (action === "remove") {
       void submit({ action, id: dialog.id }, () => {
@@ -130,7 +164,14 @@ function PushDirectory({ devices }) {
       <button type="button" className="btn" aria-pressed={selected === row.id}
         onClick={() => setSelected(id => id === row.id ? null : row.id)}>{row.mobileNumber}</button>
     </div>,
-  }, featureColumn] : [
+  },
+  dateColumn("smsDeliveredAt", "SMS delivery", row => row.smsDeliveredAt ? "Delivered" : "Unavailable"),
+  dateColumn("pushConfirmedAt", "Ready for push", row => row.pushConfirmedAt ? "Ready" : "Awaiting confirmation"),
+  featureColumn,
+  dateColumn("createdAt", "Created", row => row.createdByName),
+  dateColumn("lastSettingsChangeAt", "Last updated", row =>
+    row.lastSettingsChangeAt ? row.updatedByName : "No settings changes yet"),
+  ] : [
     { key: "name", label: "User", filter: "text", value: row => row.name,
       render: row => <strong>{row.name}</strong> },
     { key: "role", label: "Role", filter: "select", filterOptions: [...new Set(rows.map(row => row.role))].sort(),

@@ -31,6 +31,7 @@ const addedEndpoints = {
   pairSpuPushDevice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setSpuPushDestinations: { maxInstances: 2, concurrency: 4, timeoutSeconds: 65, type: "callableTrigger" },
   verifySpuPushDevice: { maxInstances: 2, concurrency: 8, timeoutSeconds: 60, type: "callableTrigger" },
+  receiveDevSmsDelivery: { maxInstances: 2, concurrency: 8, timeoutSeconds: 20, type: "httpsTrigger" },
   saveTalkToUsSettings: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setTalkToUsPushRegistration: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
@@ -39,8 +40,7 @@ const talkToUsParams = [
   { name: "TALK_TO_US_ACKNOWLEDGEMENT_ENABLED", type: "boolean", default: false },
   { name: "TALK_TO_US_ACKNOWLEDGEMENT_TEST_RECIPIENTS", type: "string", default: "" },
   { name: "TALK_TO_US_APP_CHECK_APP_ID", type: "string", default: "" },
-  { name: "TALK_TO_US_DEV_ANDROID_SMS_HASH", type: "string", default: "" },
-  { name: "TALK_TO_US_DEV_BULKSMS_TOKEN", type: "secret", format: "json" },
+  { name: "TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS", type: "secret", format: "json" },
   { name: "TALK_TO_US_REGISTER_URL", type: "string", default: "" },
 ];
 const talkToUsParamNames = new Set(talkToUsParams.map(param => param.name));
@@ -95,7 +95,7 @@ test("Talk To Us and office setup add only their bounded endpoints and project c
   assert.deepEqual(stack.endpoints.deliverTalkToUsPush.secretEnvironmentVariables ?? [], []);
   assert.deepEqual(stack.endpoints.verifySpuPushDevice.secretEnvironmentVariables ?? [], []);
   assert.deepEqual(stack.endpoints.setSpuPushDestinations.secretEnvironmentVariables?.map(secret => secret.key),
-    ["TALK_TO_US_DEV_BULKSMS_TOKEN"]);
+    ["TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS"]);
   assert.deepEqual(stack.endpoints.deliverTalkToUsAcknowledgement.secretEnvironmentVariables?.map(secret => secret.key),
     ["TALK_TO_US_ACKNOWLEDGEMENT_SMTP_PASSWORD"]);
   assert.deepEqual(stack.params.filter(param => talkToUsParamNames.has(param.name)).sort((a, b) => a.name.localeCompare(b.name)),

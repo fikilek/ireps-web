@@ -4,21 +4,21 @@ import { submitDeviceVerificationSms } from "../talkToUs/smsPortal.js";
 
 const mobileNumber = "+27820000001";
 const proof = "0123456789abcdef".repeat(2);
-const appHash = "abcDEF+0123";
+
 const carrierReference = "abcd".repeat(12);
 const credentials = { clientId: "mock-id", apiSecret: "mock-secret" };
 
 function submit(request) {
-  return submitDeviceVerificationSms(mobileNumber, proof, appHash, credentials, carrierReference, request);
+  return submitDeviceVerificationSms(mobileNumber, proof, credentials, carrierReference, request);
 }
 
-test("SMSPortal receives one live SMS with the original Android verification format", async () => {
+test("SMSPortal receives one live SMS with the DEV confirmation link", async () => {
   const result = await submit(async (url, options) => {
     assert.equal(url, "https://rest.smsportal.com/v1/BulkMessages");
     assert.equal(options.method, "POST");
     assert.equal(options.redirect, "error");
     assert.equal(options.headers.Authorization, "Basic " + Buffer.from("mock-id:mock-secret").toString("base64"));
-    const content = `iREPS DEV device verification.\n${mobileNumber} ${proof}\n${appHash}`;
+    const content = `iREPS DEV: Confirm this phone for push.\nhttps://ireps2.web.app/confirm-device#${mobileNumber.slice(1)}.${proof}`;
     assert.deepEqual(JSON.parse(options.body), {
       Messages: [{ Destination: mobileNumber.slice(1), Content: content, CustomerId: carrierReference }],
     });
@@ -41,9 +41,9 @@ test("an ambiguous provider receipt never records a successful handset verificat
 });
 
 test("invalid inputs and missing SMSPortal credentials cannot send", async () => {
-  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, "invalid", credentials, carrierReference, assert.fail),
+  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, credentials, "invalid", assert.fail),
     { status: "FAILED" });
-  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, appHash, {}, carrierReference, assert.fail), { status: "FAILED" });
-  assert.deepEqual(await submitDeviceVerificationSms("+12025550100", proof, appHash, credentials, carrierReference, assert.fail),
+  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, {}, carrierReference, assert.fail), { status: "FAILED" });
+  assert.deepEqual(await submitDeviceVerificationSms("+12025550100", proof, credentials, carrierReference, assert.fail),
     { status: "FAILED" });
 });

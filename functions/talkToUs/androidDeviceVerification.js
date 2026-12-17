@@ -4,6 +4,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 
 const attempts = "push_notification_verifications";
 const lifetimeMs = 45_000;
+const linkLifetimeMs = 24 * 60 * 60 * 1000;
 const mobilePattern = /^27[1-9]\d{8}$/u;
 const proofPattern = /^[0-9a-f]{32}$/u;
 const referencePattern = /^[0-9a-f]{48}$/u;
@@ -69,7 +70,8 @@ export async function requestSmsDelivery(db, id, sendSms) {
     }
     transaction.set(ref, {
       codeHash: hash(proof), carrierReferenceHash: referenceHash, carrierStatus: "WAITING",
-      expiresAt: Timestamp.fromMillis(deadline), status: "WAITING",
+      expiresAt: Timestamp.fromMillis(deadline),
+      confirmationExpiresAt: Timestamp.fromMillis(Date.now() + linkLifetimeMs),
     });
   });
 
@@ -110,25 +112,68 @@ export async function acceptCarrierDelivery(db, input) {
       || !matchesHash(customerId, current.get("carrierReferenceHash"))) return;
     const expectedEvent = current.get("providerEventId");
     if (expectedEvent && expectedEvent !== event) return;
-    transaction.update(ref, { carrierStatus: status, providerEventId: event });
+    transaction.update(ref, {
+      carrierStatus: status, providerEventId: event, carrierReportedAt: FieldValue.serverTimestamp(),
+    });
   });
 }
 
 function requireProof(snapshot, proof) {
-  if (!active(snapshot) || !matchesHash(proof, snapshot.get("codeHash"))) throw unverified();
+  if ((snapshot.get("confirmationExpiresAt")?.toMillis() ?? 0) <= Date.now()
+    || !matchesHash(proof, snapshot.get("codeHash"))) throw unverified();
+}
+
+function matchesBinding(snapshot, installationId, deviceKey, proof) {
+  return snapshot.get("installationId") === installationId
+    && matchesHash(deviceKey, snapshot.get("deviceKeyHash"))
+    && matchesHash(proof, snapshot.get("proofHash"));
+}
+
+function waitForRegistration(ref, proof, deadline) {
+  return new Promise((resolve, reject) => {
+    let unsubscribe;
+    const finish = error => {
+      clearTimeout(timer);
+      unsubscribe?.();
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(timedOut()), Math.max(0, deadline - Date.now()));
+    unsubscribe = ref.onSnapshot(snapshot => {
+      try {
+        requireProof(snapshot, proof);
+        if (failedDeliveryStatuses.has(snapshot.get("carrierStatus"))) {
+          finish(new HttpsError("failed-precondition", "The carrier could not deliver the verification SMS."));
+        } else if (snapshot.get("registered") === true && snapshot.get("carrierStatus") === "DELIVRD") {
+          finish();
+        }
+      } catch (error) {
+        finish(error);
+      }
+    }, () => finish(new HttpsError("unavailable", "iREPS could not check device registration. Try the link again.")));
+  });
 }
 
 export async function acceptAndroidVerification(db, data, messaging) {
-  const { mobileNumber, proof, installationId, deviceKey, token, pushStatus } = data ?? {};
-  if (typeof mobileNumber !== "string" || typeof proof !== "string" || !proofPattern.test(proof)
-    || !mobileNumber.startsWith("+") || !mobilePattern.test(mobileNumber.slice(1))) throw unverified();
-  const id = mobileNumber.slice(1);
-  const ref = verificationRef(db, id);
-  requireProof(await ref.get(), proof);
-  if (pushStatus === "NOTIFICATIONS_OFF" || pushStatus === "PUSH_UNAVAILABLE") return { verified: false };
-  if (pushStatus !== "READY" || typeof installationId !== "string" || !installationPattern.test(installationId)
+  const { mobileNumber, proof, installationId, deviceKey, token, confirmation } = data ?? {};
+  if (confirmation !== "SMS_LINK" || typeof mobileNumber !== "string"
+    || !mobileNumber.startsWith("+") || !mobilePattern.test(mobileNumber.slice(1))
+    || typeof proof !== "string" || !proofPattern.test(proof)
+    || typeof installationId !== "string" || !installationPattern.test(installationId)
     || typeof deviceKey !== "string" || !digestPattern.test(deviceKey)
     || typeof token !== "string" || !tokenPattern.test(token)) throw unverified();
+
+  const id = mobileNumber.slice(1);
+  const ref = verificationRef(db, id);
+  const rowRef = db.collection("push_notification_devices").doc(id);
+  const bindings = db.collection("push_notification_device_bindings");
+  const bindingRef = bindings.doc(id);
+  const [attempt, existing] = await Promise.all([ref.get(), bindingRef.get()]);
+  if (matchesBinding(existing, installationId, deviceKey, proof)) return { verified: true };
+  requireProof(attempt, proof);
+  if (attempt.get("registered") !== true) {
+    await waitForRegistration(ref, proof, (attempt.get("expiresAt")?.toMillis() ?? 0) + 2000);
+  }
 
   try {
     await messaging.send({ token, data: { type: "validateAndroidPush" } }, true);
@@ -136,30 +181,22 @@ export async function acceptAndroidVerification(db, data, messaging) {
     throw new HttpsError("failed-precondition", "iREPS could not verify this Android push address.");
   }
 
-  const devices = db.collection("push_notification_devices");
-  const bindings = db.collection("push_notification_device_bindings");
-  const deviceKeyHash = hash(deviceKey);
-  const binding = { installationId, token, deviceKeyHash };
   return db.runTransaction(async transaction => {
-    const current = await transaction.get(ref);
+    const [current, row, savedBinding, related] = await Promise.all([
+      transaction.get(ref), transaction.get(rowRef), transaction.get(bindingRef),
+      transaction.get(bindings.where("installationId", "==", installationId).limit(2)),
+    ]);
+    if (matchesBinding(savedBinding, installationId, deviceKey, proof)) return { verified: true };
     requireProof(current, proof);
-    if (current.get("status") === "VERIFIED"
-      && (current.get("installationId") !== installationId || current.get("deviceKeyHash") !== deviceKeyHash)) {
-      throw unverified();
-    }
-    if (current.get("registered") === true) {
-      const [row, savedBinding, related] = await Promise.all([
-        transaction.get(devices.doc(id)), transaction.get(bindings.doc(id)),
-        transaction.get(bindings.where("installationId", "==", installationId).limit(2)),
-      ]);
-      if (!row.exists || row.get("verificationMethod") !== "CARRIER_SMS"
-        || related.docs.some(item => item.id !== id)
-        || (savedBinding.exists && savedBinding.get("deviceKeyHash") !== deviceKeyHash)) throw unverified();
-      transaction.set(bindings.doc(id), binding);
-      transaction.delete(ref);
-    } else {
-      transaction.update(ref, { ...binding, status: "VERIFIED", verifiedAt: FieldValue.serverTimestamp() });
-    }
+    if (current.get("registered") !== true || current.get("carrierStatus") !== "DELIVRD"
+      || !row.exists || row.get("verificationMethod") !== "CARRIER_SMS"
+      || row.get("pushConfirmedAt")
+      || related.docs.some(item => item.id !== id)) throw unverified();
+    transaction.set(bindingRef, {
+      installationId, token, deviceKeyHash: hash(deviceKey), proofHash: hash(proof),
+    });
+    transaction.update(rowRef, { pushConfirmedAt: FieldValue.serverTimestamp() });
+    transaction.delete(ref);
     return { verified: true };
   });
 }

@@ -18,6 +18,7 @@ import AnomaliesDashboardPage from "../pages/dashboard/AnomaliesDashboardPage";
 import CustomerCategoriesDashboardPage from "../pages/dashboard/CustomerCategoriesDashboardPage";
 import CustomerCategoryDashboardPage from "../pages/dashboard/CustomerCategoryDashboardPage";
 import LoginPage from "../pages/LoginPage";
+import { firebaseProjectId } from "../firebase";
 import OfficeChangePassword from "../pages/OfficeChangePassword";
 import PendingApprovalPage from "../pages/PendingApprovalPage";
 
@@ -110,6 +111,14 @@ export default function AppRoutes() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        {firebaseProjectId === "ireps2" && <Route path="/confirm-device" element={
+          <main className="page auth-page">
+            <section className="panel">
+              <h1>Confirm this device in iREPS DEV</h1>
+              <p>Open the SMS link with iREPS DEV on your Android phone to confirm its push address.</p>
+            </section>
+          </main>
+        } />}
         <Route path="/complete-invitation" element={<OfficeChangePassword />} />
         <Route path="/pending-approval" element={<PendingApprovalPage />} />
 

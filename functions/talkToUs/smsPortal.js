@@ -1,9 +1,9 @@
 const messagesUrl = "https://rest.smsportal.com/v1/BulkMessages";
 const rejectedResponses = new Set([400, 401, 402, 403, 404, 422, 429]);
 
-export async function submitDeviceVerificationSms(destination, proof, appHash, credentials, carrierReference, request = fetch) {
+export async function submitDeviceVerificationSms(destination, proof, credentials, carrierReference, request = fetch) {
   if (!/^\+27[1-9]\d{8}$/u.test(destination) || !/^[0-9a-f]{32}$/u.test(proof)
-    || !/^[A-Za-z0-9+/]{11}$/u.test(appHash)) {
+    || !/^[0-9a-f]{48}$/u.test(carrierReference)) {
     return { status: "FAILED" };
   }
   const { clientId, apiSecret } = credentials ?? {};
@@ -11,7 +11,8 @@ export async function submitDeviceVerificationSms(destination, proof, appHash, c
     return { status: "FAILED" };
   }
 
-  const content = `iREPS DEV device verification.\n${destination} ${proof}\n${appHash}`;
+  const link = `https://ireps2.web.app/confirm-device#${destination.slice(1)}.${proof}`;
+  const content = `iREPS DEV: Confirm this phone for push.\n${link}`;
   const authorization = Buffer.from(`${clientId}:${apiSecret}`).toString("base64");
   const response = await request(messagesUrl, {
     method: "POST",
