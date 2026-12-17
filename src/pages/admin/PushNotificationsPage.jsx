@@ -76,7 +76,7 @@ function PushDirectory({ devices }) {
     return {
       ...row,
       name: accountName(row), role: roleText(row.employment?.role ?? row.role),
-      previous, on: changes.get(row.id)?.on ?? previous,
+      previous, on: devices ? previous : changes.get(row.id)?.on ?? previous,
       smsDeliveredAt: row.smsDeliveredAt ?? (row.verificationMethod === "CARRIER_SMS" ? row.createdAt : null),
       createdByName: names.get(creator) ?? creator ?? "Unavailable",
       lastSettingsChangeAt: legacyCreation ? null : row.updatedAt,
@@ -84,6 +84,7 @@ function PushDirectory({ devices }) {
     };
   });
   const current = rows.find(row => row.id === selected);
+  const switching = dialog?.action === "switch";
 
   useEffect(() => {
     if (dialog && !modal.current.open) modal.current.showModal();
@@ -108,6 +109,10 @@ function PushDirectory({ devices }) {
 
   function edit(row, on) {
     setNotice(null);
+    if (devices) {
+      setDialog({ action: "switch", id: row.id, number: row.mobileNumber, on, previous: row.previous });
+      return;
+    }
     setChanges(existing => {
       const next = new Map(existing);
       const previous = next.get(row.id)?.previous ?? row.previous;
@@ -117,18 +122,29 @@ function PushDirectory({ devices }) {
     });
   }
 
-  function save() {
-    void submit({ action: devices ? "devices" : "users", changes: [...changes.values()] }, () => {
+  function saveUsers() {
+    void submit({ action: "users", changes: [...changes.values()] }, () => {
       setChanges(new Map());
       setNotice({ message: "Changes saved." });
     });
   }
 
+  function closeDialog() {
+    setDialog(null);
+    setNotice(null);
+  }
+
   function editDevice(event) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const action = dialog.action;
-    if (action === "add") {
+    if (busy) return;
+    const { action, id, number, on, previous } = dialog;
+    if (action === "switch") {
+      void submit({ action: "devices", changes: [{ id, on, previous }] }, () => {
+        setDialog(null);
+        setNotice({ message: `Talk To Us is now ${featureText(on)} for ${number}.` });
+      });
+    } else if (action === "add") {
+      const values = new FormData(event.currentTarget);
       void submit({ action, mobileNumber: values.get("number") }, result => {
         setDialog(null);
         setNotice({ message: result.resent
@@ -136,14 +152,9 @@ function PushDirectory({ devices }) {
           : "Device added. SMS delivery confirmed." });
       });
     } else if (action === "remove") {
-      void submit({ action, id: dialog.id }, () => {
+      void submit({ action, id }, () => {
         setDialog(null);
         setSelected(null);
-        setChanges(existing => {
-          const next = new Map(existing);
-          next.delete(dialog.id);
-          return next;
-        });
         setNotice({ message: "Device removed." });
       });
     }
@@ -193,32 +204,38 @@ function PushDirectory({ devices }) {
         <div><h1>{title}</h1><p>{devices
           ? "Choose which push notifications iREPS can send to each handset."
           : "Choose which push notifications iREPS can send to each account."}</p></div>
-        <div className="talk-to-us-settings-actions">
+        {!devices && <div className="talk-to-us-settings-actions">
           <button className="btn" type="button" disabled={busy || !changes.size} onClick={() => setChanges(new Map())}>Cancel</button>
-          <button className="btn blue" type="button" disabled={busy || loading || error || !changes.size} onClick={save}>Save changes</button>
-        </div>
+          <button className="btn blue" type="button" disabled={busy || loading || error || !changes.size} onClick={saveUsers}>Save changes</button>
+        </div>}
       </header>
       {notice && !dialog && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
       {error ? <p role="alert">Could not load {title.toLowerCase()}.</p> : (
         <IrepsTable title={title} rows={rows} columns={columns} loading={loading}
           showDownloads={false} toolbar={actions} emptyText={devices ? "No devices registered." : "No users match the filters."} />
       )}
-      <dialog ref={modal} className="panel" style={{ width: "min(420px, 92%)" }} onCancel={event => {
-        if (busy) event.preventDefault();
-        else { setDialog(null); setNotice(null); }
-      }}>
+      <dialog ref={modal} className="panel" style={{ width: "min(420px, 92%)" }}
+        aria-labelledby="push-device-dialog-title" aria-describedby={switching ? "push-device-switch-effect" : undefined}
+        onCancel={event => {
+          if (busy) event.preventDefault();
+          else closeDialog();
+        }}>
         {dialog && <form onSubmit={editDevice} key={dialog.action} aria-busy={busy}>
-          <h2>{dialog.action === "add" ? "Add device" : "Remove device?"}</h2>
+          <h2 id="push-device-dialog-title">{switching ? `Turn Talk To Us ${featureText(dialog.on)}?`
+            : dialog.action === "add" ? "Add device" : "Remove device?"}</h2>
+          {switching && <p id="push-device-switch-effect">{dialog.on
+            ? `Send new Talk To Us push notifications to ${dialog.number}?`
+            : `Stop sending new Talk To Us push notifications to ${dialog.number}?`}</p>}
           {dialog.action === "add" && <label>Mobile number <input name="number" type="tel" required disabled={busy} /></label>}
           {dialog.action === "remove" && <p>{dialog.number}</p>}
           {busy && dialog.action === "add" && <p role="status">Waiting for the carrier to confirm SMS delivery…</p>}
           {notice?.error && <p role="alert">{notice.message}</p>}
           <div className="talk-to-us-settings-actions">
-            <button className="btn" type="button" disabled={busy} onClick={() => { setDialog(null); setNotice(null); }}>
-              Cancel
+            <button className="btn" type="button" disabled={busy} onClick={closeDialog}>
+              {switching ? "No" : "Cancel"}
             </button>
             <button className="btn blue" type="submit" disabled={busy}>
-              {dialog.action === "add" ? "Add device" : "Remove device"}
+              {switching ? "Yes" : dialog.action === "add" ? "Add device" : "Remove device"}
             </button>
           </div>
         </form>}
