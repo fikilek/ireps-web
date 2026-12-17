@@ -54,7 +54,7 @@ export { submitTalkToUsDev } from "./talkToUs/devIntake.js";
 export { deliverTalkToUsDevAlert } from "./talkToUs/devDelivery.js";
 export { deliverTalkToUsAcknowledgement } from "./talkToUs/acknowledgementDelivery.js";
 export { deliverTalkToUsPush, setTalkToUsPushRegistration } from "./talkToUs/pushDelivery.js";
-export { setSpuPushDestinations, pairSpuPushDevice, verifySpuPushDevice } from "./talkToUs/spuPushDestinations.js";
+export { setSpuPushDestinations, pairSpuPushDevice, verifySpuPushDevice, receiveDevSmsDelivery } from "./talkToUs/spuPushDestinations.js";
 export { markTalkToUsDevAlertRead, openTalkToUsDevVoice } from "./talkToUs/devRead.js";
 export { saveTalkToUsSettings } from "./talkToUs/accessSettings.js";
 

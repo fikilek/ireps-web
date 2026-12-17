@@ -6,14 +6,14 @@ import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-tes
 import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { acceptAndroidVerification } from "../talkToUs/androidDeviceVerification.js";
+import { acceptAndroidVerification, acceptCarrierDelivery } from "../talkToUs/androidDeviceVerification.js";
 import { dispatchTalkToUsPush } from "../talkToUs/pushDelivery.js";
 import { managePushDestinations, managePushHandset } from "../talkToUs/spuPushDestinations.js";
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = "demo-ireps-push-destinations";
 
-test("SPU Add verifies the handset before creating an Off device row in the live list", { skip: !host, timeout: 25_000 }, async t => {
+test("SPU Add uses carrier confirmation alone and validates Android push independently", { skip: !host, timeout: 25_000 }, async t => {
   assert.match(host, /^127\.0\.0\.1:\d+$/u);
   const app = initializeApp({ projectId }, projectId);
   const db = getFirestore(app);
@@ -62,21 +62,19 @@ test("SPU Add verifies the handset before creating an Off device row in the live
   const installationId = randomUUID();
   const smsCalls = [];
   let delivery = "FAILED";
-  let pushStatus = "READY";
-  let beforeHandsetResponds;
+  let smsSubmitted;
 
-  async function sendSms(mobileNumber, proof) {
+  async function sendSms(mobileNumber, proof, customerId) {
     smsCalls.push(mobileNumber);
-    if (delivery === "FAILED") return { status: delivery };
-    if (beforeHandsetResponds) await beforeHandsetResponds();
-    await assert.rejects(acceptAndroidVerification(db, {
-      mobileNumber, proof: "f".repeat(32), pushStatus: "READY", installationId, deviceKey, token,
-    }), { code: "permission-denied" });
-    await acceptAndroidVerification(db, { mobileNumber, proof, pushStatus, installationId, deviceKey, token });
-    return { status: delivery };
+    if (delivery === "FAILED") return { status: "FAILED" };
+    const eventId = String(smsCalls.length + 500);
+    const report = { phoneNumber: mobileNumber, customerId, eventId };
+    if (delivery === "UNDELIV") await acceptCarrierDelivery(db, { ...report, status: delivery });
+    else smsSubmitted.resolve({ report, proof });
+    return { status: "PROVIDER_ACCEPTED", providerMessageId: eventId };
   }
 
-  const manage = (payload, actor = "spu") => managePushDestinations(db, auth, actor, payload, messenger, sendSms);
+  const manage = (payload, actor = "spu") => managePushDestinations(db, auth, actor, payload, sendSms);
   const send = async () => {
     const outbox = db.collection("talk_to_us_push_outbox").doc();
     await outbox.create({ status: "PENDING", enquiryId: outbox.id });
@@ -120,45 +118,48 @@ test("SPU Add verifies the handset before creating an Off device row in the live
   t.after(stopDevices);
   await initial.promise;
 
-  delivery = "PROVIDER_ACCEPTED";
-  pushStatus = "NOTIFICATIONS_OFF";
-  await assert.rejects(add(), { code: "failed-precondition", message: /notifications are turned off/ });
+  delivery = "UNDELIV";
+  await assert.rejects(add(), { code: "failed-precondition", message: /carrier could not deliver/ });
   assert.equal((await row.get()).exists, false);
+  assert.equal((await proofRecord.get()).exists, false);
   assert.deepEqual(checks, []);
 
-  pushStatus = "READY";
-  rejectPushAddress = true;
-  await assert.rejects(add(), { code: "failed-precondition", message: /no longer valid/ });
-  assert.equal((await row.get()).exists, false);
-  assert.equal((await proofRecord.get()).exists, false);
-  assert.equal((await getDocs(readyDevices(spu))).size, 0);
-
-  const smsAccepted = Promise.withResolvers();
-  const automaticResponse = Promise.withResolvers();
-  beforeHandsetResponds = () => {
-    smsAccepted.resolve();
-    return automaticResponse.promise;
-  };
-  rejectPushAddress = false;
+  delivery = "WAITING";
+  smsSubmitted = Promise.withResolvers();
   const adding = add();
-  await smsAccepted.promise;
+  const { report, proof } = await smsSubmitted.promise;
   assert.equal((await row.get()).exists, false);
-  assert.equal((await proofRecord.get()).get("status"), "WAITING");
+  assert.equal((await proofRecord.get()).get("carrierStatus"), "WAITING");
   await assert.rejects(add(), { code: "already-exists" });
-  assert.equal(smsCalls.length, 4);
-  automaticResponse.resolve();
+  await acceptCarrierDelivery(db, { ...report, status: "DELIVRD", customerId: "a".repeat(48) });
+  await acceptCarrierDelivery(db, { ...report, status: "SUBMITD" });
+  assert.equal((await row.get()).exists, false);
+  assert.equal(smsCalls.length, 3);
+  await acceptCarrierDelivery(db, { ...report, status: "DELIVRD" });
   assert.deepEqual(await adding, { added: true });
-  assert.deepEqual(checks, [token, token]);
-  assert.equal((await added.promise).talkToUs, false);
-  assert.equal((await proofRecord.get()).exists, false);
+  const addedRow = await added.promise;
+  assert.equal(addedRow.talkToUs, false);
+  assert.equal(addedRow.verificationMethod, "CARRIER_SMS");
+  assert.deepEqual(checks, []);
+  assert.equal((await db.collection(privateBindings).doc(id).get()).exists, false);
   await assert.rejects(add(), { code: "already-exists" });
-  assert.equal(smsCalls.length, 4);
+  assert.equal(smsCalls.length, 3);
   await assertFails(getDoc(doc(spu, devices, "27820000002")));
-  assert.deepEqual(await managePushHandset(db, { id, token, deviceKey }), { paired: true });
-  assert.equal((await send())[1], "SKIPPED");
+
   const switchDevice = (on, previous) => manage({ action: "devices", changes: [{ id, on, previous }] });
   await switchDevice(true, false);
+  assert.equal((await send())[1], "SKIPPED");
+  const androidData = { mobileNumber: report.phoneNumber, proof, pushStatus: "READY", installationId, deviceKey, token };
+  await assert.rejects(acceptAndroidVerification(db, { ...androidData, proof: "f".repeat(32) }, messenger),
+    { code: "permission-denied" });
+  rejectPushAddress = true;
+  await assert.rejects(acceptAndroidVerification(db, androidData, messenger), { code: "failed-precondition" });
+  assert.equal((await row.get()).get("verificationMethod"), "CARRIER_SMS");
+  rejectPushAddress = false;
+  assert.deepEqual(await acceptAndroidVerification(db, androidData, messenger), { verified: true });
   assert.deepEqual(checks, [token, token]);
+  assert.equal((await proofRecord.get()).exists, false);
+  assert.deepEqual(await managePushHandset(db, { id, token, deviceKey }), { paired: true });
   const [enquiryId, status] = await send();
   assert.equal(status, "PROVIDER_ACCEPTED");
   assert.deepEqual(calls, [{

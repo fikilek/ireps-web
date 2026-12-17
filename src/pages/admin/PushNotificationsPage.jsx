@@ -170,7 +170,7 @@ function PushDirectory({ devices }) {
           <h2>{dialog.action === "add" ? "Add device" : "Remove device?"}</h2>
           {dialog.action === "add" && <label>Mobile number <input name="number" type="tel" required disabled={busy} /></label>}
           {dialog.action === "remove" && <p>{dialog.number}</p>}
-          {busy && dialog.action === "add" && <p role="status">Checking whether this phone can receive push notifications…</p>}
+          {busy && dialog.action === "add" && <p role="status">Waiting for the carrier to confirm SMS delivery…</p>}
           {notice?.error && <p role="alert">{notice.message}</p>}
           <div className="talk-to-us-settings-actions">
             <button className="btn" type="button" disabled={busy} onClick={() => { setDialog(null); setNotice(null); }}>

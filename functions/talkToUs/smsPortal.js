@@ -1,7 +1,7 @@
 const messagesUrl = "https://rest.smsportal.com/v1/BulkMessages";
 const rejectedResponses = new Set([400, 401, 402, 403, 404, 422, 429]);
 
-export async function submitDeviceVerificationSms(destination, proof, appHash, credentials, request = fetch) {
+export async function submitDeviceVerificationSms(destination, proof, appHash, credentials, carrierReference, request = fetch) {
   if (!/^\+27[1-9]\d{8}$/u.test(destination) || !/^[0-9a-f]{32}$/u.test(proof)
     || !/^[A-Za-z0-9+/]{11}$/u.test(appHash)) {
     return { status: "FAILED" };
@@ -22,7 +22,7 @@ export async function submitDeviceVerificationSms(destination, proof, appHash, c
       Accept: "application/json",
     },
     body: JSON.stringify({
-      Messages: [{ Destination: destination.slice(1), Content: content }],
+      Messages: [{ Destination: destination.slice(1), Content: content, CustomerId: carrierReference }],
     }),
     signal: AbortSignal.timeout(10000),
   });
