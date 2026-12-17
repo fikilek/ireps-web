@@ -25,10 +25,17 @@ export function AdminSettingsPage() {
     <section className="panel">
       <h1>Settings</h1>
       <div className="placeholder-grid">
-        <Link className="placeholder-card talk-to-us-settings-link" to={settingsPath}>
-          <h3>Talk To Us</h3>
-          <p className="muted">Manage enquiry access and Android push notifications.</p>
-        </Link>
+        {db.app.options.projectId === "ireps2" ? (
+          <Link className="placeholder-card talk-to-us-settings-link" to="/admin/settings/push-notifications">
+            <h3>Push Notifications</h3>
+            <p className="muted">Choose which users and devices iREPS can send push notifications to.</p>
+          </Link>
+        ) : (
+          <Link className="placeholder-card talk-to-us-settings-link" to={settingsPath}>
+            <h3>Talk To Us</h3>
+            <p className="muted">Manage enquiry access and Android push notifications.</p>
+          </Link>
+        )}
       </div>
     </section>
   );
@@ -165,6 +172,8 @@ function AccessSettings() {
       value: row => switchText(row.accessEnabled),
       render: row => <PermissionSwitch label={"Talk To Us access for " + row.displayName}
         value={row.accessEnabled} disabled={saving} onChange={value => changePermission(row, "access", value)} /> },
+  ];
+  if (!signedOutPush) columns.push(
     { key: "push", label: "Android push", filter: "select", filterOptions: switchOptions,
       value: row => switchText(row.pushEnabled),
       render: row => <PermissionSwitch label={"Android push for " + row.displayName}
@@ -172,7 +181,7 @@ function AccessSettings() {
         onChange={value => changePermission(row, "push", value)} /> },
     { key: "devices", label: "Device status", filter: "text", minWidth: 185,
       value: row => row.deviceStatus },
-  ];
+  );
 
   return (
     <section className="talk-to-us-management talk-to-us-settings">
@@ -181,7 +190,7 @@ function AccessSettings() {
         <div>
           <h1>Talk To Us</h1>
           <p>{signedOutPush
-            ? "Choose which Sales and SPU users can open enquiries and register an Android phone for push."
+            ? "Choose which Sales and SPU users can open enquiries."
             : "Choose which Sales and SPU users can open enquiries and receive Android push notifications."}</p>
         </div>
         <div className="talk-to-us-settings-actions">
@@ -193,7 +202,7 @@ function AccessSettings() {
       </header>
       <div className="notice"><Icon name="info" />
         <span>{signedOutPush
-          ? "A registered Android phone can receive alerts after sign-out. The user opts in on the phone."
+          ? <Link to="/admin/settings/push-notifications">Manage destinations in Push Notifications.</Link>
           : "Android push requires Talk To Us access and opt-in on each phone."}</span>
       </div>
       {notice && <p className="talk-to-us-settings-notice" role={notice.error ? "alert" : "status"}>{notice.text}</p>}

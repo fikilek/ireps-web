@@ -80,6 +80,7 @@ import MetersPage from "../pages/ward-scope/MetersPage";
 import ProfilePage from "../pages/profile/ProfilePage";
 import MreadStagingControllerPage from "../pages/admin/MreadStagingControllerPage";
 import TalkToUsSettingsPage, { AdminSettingsPage } from "../pages/admin/TalkToUsSettingsPage";
+import PushNotificationsPage from "../pages/admin/PushNotificationsPage";
 import FwrMonitoringPage from "../pages/admin/FwrMonitoringPage";
 import UsersPage from "../pages/users/UsersPage";
 
@@ -846,6 +847,15 @@ export default function AppRoutes() {
             element={
               <RoleRoute allowedRoles={ADMIN_ROLES}>
                 <AdminSettingsPage />
+              </RoleRoute>
+            }
+          />
+
+          <Route
+            path="/admin/settings/push-notifications/:section?"
+            element={
+              <RoleRoute allowedRoles={["SPU"]}>
+                <PushNotificationsPage />
               </RoleRoute>
             }
           />

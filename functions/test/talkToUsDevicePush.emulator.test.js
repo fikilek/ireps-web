@@ -23,7 +23,7 @@ const oldToken = "synthetic-installation-token-v1-only";
 const policy = (access = true, push = true) => ({ accessEnabled: access, pushEnabled: push, androidDeviceCount: 0 });
 const smars = role => ({ accountStatus: "ACTIVE", employment: { role, serviceProvider: { id: "smarsId" } } });
 
-test("DEV device enrollment, proof-only lifecycle, legacy counts and dispatch", {
+test("Legacy device enrollment, proof-only lifecycle, and exclusion from managed DEV dispatch", {
   skip: !firestoreHost || !authHost,
 }, async t => {
   assert.match(firestoreHost, /^127\.0\.0\.1:\d+$/u);
@@ -107,7 +107,7 @@ test("DEV device enrollment, proof-only lifecycle, legacy counts and dispatch", 
   }] });
   assert.equal((await grants(sponsor).get()).get("androidDeviceCount"), 2);
 
-  // Device routing does not read the sponsoring user's role or grants at send.
+  // Old device records cannot become destinations for the new DEV sender.
   await account(sponsor).update({ accountStatus: "DISABLED" });
   await auth.updateUser(sponsor, { disabled: true });
   const outbox = async () => {
@@ -124,70 +124,19 @@ test("DEV device enrollment, proof-only lifecycle, legacy counts and dispatch", 
   };
   const devJob = await outbox();
   await dispatchTalkToUsPush(db, auth, messenger, devJob, "ireps2");
-  assert.equal((await devJob.get()).get("status"), "PROVIDER_ACCEPTED");
-  assert.deepEqual(capture, [{
-    tokens: [nextToken],
-    android: { priority: "high" },
-    data: { type: "talkToUsEnquiry", enquiryId: devJob.id },
-  }]);
+  assert.equal((await devJob.get()).get("status"), "SKIPPED");
+  assert.equal(capture.length, 0);
 
   const outsideDev = await outbox();
   await dispatchTalkToUsPush(db, auth, messenger, outsideDev, "ireps-test");
   assert.equal((await outsideDev.get()).get("status"), "SKIPPED");
-  assert.equal(capture.length, 1);
-
-  await register(manager, v1(otherInstall, nextToken));
-  const mixed = await outbox();
-  await dispatchTalkToUsPush(db, auth, messenger, mixed, "ireps2");
-  assert.equal((await mixed.get()).get("status"), "PROVIDER_ACCEPTED");
-  assert.equal(capture.length, 2);
-  assert.deepEqual(capture[1].tokens, [nextToken]);
-  assert.equal(capture[1].android.notification, undefined);
-  await register(manager, { installationId: otherInstall, enabled: false });
-
-  const rotationDuringSend = await outbox();
-  await dispatchTalkToUsPush(db, auth, {
-    async sendEachForMulticast(message) {
-      assert.deepEqual(message.tokens, [nextToken]);
-      await register(undefined, { ...v2(install, firstToken), deviceKey: recovered.deviceKey });
-      return { successCount: 0, responses: [{ error: { code: "messaging/registration-token-not-registered" } }] };
-    },
-  }, rotationDuringSend, "ireps2");
-  assert.equal((await installations(install).get()).get("token"), firstToken);
-  assert.equal((await grants(sponsor).get()).get("androidDeviceCount"), 2);
-
-  const expiry = await outbox();
-  await dispatchTalkToUsPush(db, auth, {
-    async sendEachForMulticast(message) {
-      assert.deepEqual(message.tokens, [firstToken]);
-      return { successCount: 0, responses: [{ error: { code: "messaging/registration-token-not-registered" } }] };
-    },
-  }, expiry, "ireps2");
-  assert.equal((await installations(install).get()).exists, false);
-  assert.equal((await grants(sponsor).get()).get("androidDeviceCount"), 1);
-  await assert.rejects(register(undefined, { ...v2(install), deviceKey: recovered.deviceKey }), { code: "failed-precondition" });
+  assert.equal(capture.length, 0);
   assert.deepEqual(await register(undefined, stop(install, recovered.deviceKey)), { enabled: false });
+  assert.equal((await grants(sponsor).get()).get("androidDeviceCount"), 1);
 
   const fresh = await register(manager, v2(otherInstall, nextToken));
   assert.ok(/^[a-f0-9]{64}$/u.test(fresh.deviceKey));
   assert.equal((await grants(manager).get()).get("androidDeviceCount"), 1);
-  const cancelledDuringRead = await outbox();
-  const readAll = db.getAll.bind(db);
-  let stopOnce = false;
-  db.getAll = async (...refs) => {
-    if (!stopOnce && refs.some(ref => ref.path === installations(otherInstall).path)) {
-      stopOnce = true;
-      assert.deepEqual(await register(undefined, stop(otherInstall, fresh.deviceKey)), { enabled: false });
-    }
-    return readAll(...refs);
-  };
-  try {
-    await dispatchTalkToUsPush(db, auth, messenger, cancelledDuringRead, "ireps2");
-  } finally {
-    db.getAll = readAll;
-  }
-  assert.equal(stopOnce, true);
-  assert.equal((await cancelledDuringRead.get()).get("status"), "SKIPPED");
+  assert.deepEqual(await register(undefined, stop(otherInstall, fresh.deviceKey)), { enabled: false });
   assert.equal((await grants(manager).get()).get("androidDeviceCount"), 0);
-  assert.equal(capture.length, 2);
 });

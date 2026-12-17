@@ -136,6 +136,14 @@ service cloud.firestore {
       allow update: if false;
       match /qaHistory/{event} { allow read: if active(); allow write: if false; }
     }
+    match /push_notification_users/{uid} {
+      allow read: if smarsTalkToUsManager();
+      allow write: if false;
+    }
+    match /push_notification_devices/{id} {
+      allow read: if smarsTalkToUsManager();
+      allow write: if false;
+    }
     match /talk_to_us_access/{uid} {
       allow get: if smarsTalkToUsManager() || (own(uid) && smarsTalkToUsSales());
       allow list: if smarsTalkToUsManager();

@@ -396,12 +396,11 @@ test("Talk To Us live listener, private records and opted-in push routing", {
 
   const spuPushJob = db.doc(`talk_to_us_push_outbox/${forSpu.enquiryId}`);
   await dispatchTalkToUsPush(db, auth, {
-    async sendEachForMulticast(message) {
-      assert.deepEqual(message.tokens, [token]);
-      return { successCount: 1, responses: [{ success: true }] };
+    async sendEachForMulticast() {
+      assert.fail("DEV sender selected a legacy user registration without a managed handset");
     },
   }, spuPushJob);
-  assert.equal((await spuPushJob.get()).get("status"), "PROVIDER_ACCEPTED");
+  assert.equal((await spuPushJob.get()).get("status"), "SKIPPED");
 
   await save([change("spu", false, false, true, true)]);
   await assert.rejects(requireTalkToUsReader(db, auth, "spu"), { code: "permission-denied" });
