@@ -5,13 +5,13 @@ import { getMessaging } from "firebase-admin/messaging";
 import { defineJsonSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { acceptAndroidVerification, requestAndroidVerification, verificationRef } from "./androidDeviceVerification.js";
-import { submitDeviceVerificationSms } from "./bulkSms.js";
+import { submitDeviceVerificationSms } from "./smsPortal.js";
 import { requireEnabledTalkToUsAuth, requireTalkToUsAccount } from "./accessSettings.js";
 
 const root = "push_notification_devices";
 const bindings = "push_notification_device_bindings";
 const users = "push_notification_users";
-const bulkSmsCredentials = defineJsonSecret("TALK_TO_US_DEV_BULKSMS_TOKEN");
+const smsPortalCredentials = defineJsonSecret("TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS");
 const androidSmsHash = defineString("TALK_TO_US_DEV_ANDROID_SMS_HASH", { default: "" });
 const deviceIdPattern = /^[1-9]\d{7,14}$/u;
 const uidPattern = /^[^/\s]{1,128}$/u;
@@ -251,10 +251,10 @@ export async function deliverManagedTalkToUsPush(db, messaging, enquiryId) {
 }
 
 export const setSpuPushDestinations = onCall({
-  maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: [bulkSmsCredentials],
+  maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: [smsPortalCredentials],
 }, request => {
   checkDev();
-  const sendSms = (number, proof) => submitDeviceVerificationSms(number, proof, androidSmsHash.value(), bulkSmsCredentials.value());
+  const sendSms = (number, proof) => submitDeviceVerificationSms(number, proof, androidSmsHash.value(), smsPortalCredentials.value());
   return managePushDestinations(getFirestore(), getAuth(), request.auth?.uid, request.data, getMessaging(), sendSms);
 });
 

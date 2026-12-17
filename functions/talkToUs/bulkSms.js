@@ -39,11 +39,3 @@ async function submitSms(destination, credentials, body, request) {
 export function submitDevSms(destination, credentials, request = fetch) {
   return submitSms(destination, credentials, body, request);
 }
-
-export function submitDeviceVerificationSms(destination, proof, appHash, credentials, request = fetch) {
-  if (!/^[0-9a-f]{32}$/u.test(proof) || !/^[A-Za-z0-9+/]{11}$/u.test(appHash)) {
-    return Promise.resolve({ status: "FAILED" });
-  }
-  const message = `iREPS DEV device verification.\n${destination} ${proof}\n${appHash}`;
-  return submitSms(destination, credentials, message, request);
-}
