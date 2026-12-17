@@ -3,16 +3,17 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, onSnapshot, query, setDoc, where } from "firebase/firestore";
 import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { acceptAndroidVerification } from "../talkToUs/androidDeviceVerification.js";
 import { dispatchTalkToUsPush } from "../talkToUs/pushDelivery.js";
 import { managePushDestinations, managePushHandset } from "../talkToUs/spuPushDestinations.js";
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = "demo-ireps-push-destinations";
 
-test("SPU manages independent User and Device destinations in a clean directory", { skip: !host }, async t => {
+test("SPU Add verifies the handset before creating an Off device row in the live list", { skip: !host, timeout: 25_000 }, async t => {
   assert.match(host, /^127\.0\.0\.1:\d+$/u);
   const app = initializeApp({ projectId }, projectId);
   const db = getFirestore(app);
@@ -34,21 +35,48 @@ test("SPU manages independent User and Device destinations in a clean directory"
   await Promise.all(Object.entries(profiles).map(([uid, [role, id]]) =>
     db.collection("users").doc(uid).set({ accountStatus: "ACTIVE", employment: { role, serviceProvider: { id } } })));
   const auth = { async getUser() { return { disabled: false }; } };
-  const manage = (payload, actor = "spu") => managePushDestinations(db, auth, actor, payload);
   const spu = clients.authenticatedContext("spu").firestore();
   const admin = clients.authenticatedContext("admin").firestore();
   const devices = "push_notification_devices";
   const policies = "push_notification_users";
   const privateBindings = "push_notification_device_bindings";
+  const proofs = "push_notification_verifications";
+  const readyDevices = client => query(collection(client, devices), where("pairingState", "==", "PAIRED"));
   const id = "27820000001";
   const token = "synthetic-spu-push-token";
   const calls = [];
+  const checks = [];
+  let rejectPushAddress = false;
   const messenger = {
+    async send(message, dryRun) {
+      assert.equal(dryRun, true);
+      checks.push(message.token);
+      if (rejectPushAddress) throw Object.assign(new Error(), { code: "messaging/registration-token-not-registered" });
+    },
     async sendEachForMulticast(message) {
       calls.push(message);
       return { successCount: message.tokens.length, responses: message.tokens.map(() => ({ success: true })) };
     },
   };
+  const deviceKey = "a".repeat(64);
+  const installationId = randomUUID();
+  const smsCalls = [];
+  let delivery = "FAILED";
+  let pushStatus = "READY";
+  let beforeHandsetResponds;
+
+  async function sendSms(mobileNumber, proof) {
+    smsCalls.push(mobileNumber);
+    if (delivery === "FAILED") return { status: delivery };
+    if (beforeHandsetResponds) await beforeHandsetResponds();
+    await assert.rejects(acceptAndroidVerification(db, {
+      mobileNumber, proof: "f".repeat(32), pushStatus: "READY", installationId, deviceKey, token,
+    }), { code: "permission-denied" });
+    await acceptAndroidVerification(db, { mobileNumber, proof, pushStatus, installationId, deviceKey, token });
+    return { status: delivery };
+  }
+
+  const manage = (payload, actor = "spu") => managePushDestinations(db, auth, actor, payload, messenger, sendSms);
   const send = async () => {
     const outbox = db.collection("talk_to_us_push_outbox").doc();
     await outbox.create({ status: "PENDING", enquiryId: outbox.id });
@@ -58,10 +86,11 @@ test("SPU manages independent User and Device destinations in a clean directory"
 
   assert.deepEqual((await getDocs(collection(spu, "users"))).docs.map(row => row.id).sort(), Object.keys(profiles).sort());
   assert.equal((await getDocs(collection(spu, policies))).size, 0);
-  assert.equal((await getDocs(collection(spu, devices))).size, 0);
-  await assertFails(getDocs(collection(admin, devices)));
+  assert.equal((await getDocs(readyDevices(spu))).size, 0);
+  await assertFails(getDocs(readyDevices(admin)));
   await assertFails(getDocs(collection(admin, policies)));
   await assertFails(getDocs(collection(spu, privateBindings)));
+  await assertFails(getDocs(collection(spu, proofs)));
   await assertFails(setDoc(doc(spu, devices, id), { talkToUs: true }));
   await assert.rejects(manage({ action: "add", mobileNumber: "0820000001" }, "admin"), { code: "permission-denied" });
 
@@ -71,20 +100,65 @@ test("SPU manages independent User and Device destinations in a clean directory"
   assert.equal((await send())[1], "SKIPPED");
   assert.equal(calls.length, 0);
 
-  const { code } = await manage({ action: "add", mobileNumber: "082 000 0001" });
   const row = db.collection(devices).doc(id);
-  assert.equal((await row.get()).get("talkToUs"), false);
+  const proofRecord = db.collection(proofs).doc(id);
+  const add = () => manage({ action: "add", mobileNumber: "082 000 0001" });
+  await assert.rejects(manage({ action: "add", mobileNumber: "abcdefgh" }), { code: "invalid-argument" });
+  assert.deepEqual(smsCalls, []);
+  await assert.rejects(add(), { code: "unavailable" });
+  assert.equal((await row.get()).exists, false);
+  assert.deepEqual(checks, []);
+
+  await db.collection(devices).doc("27820000002").create({ pairingState: "PENDING", talkToUs: false });
+  const initial = Promise.withResolvers();
+  const added = Promise.withResolvers();
+  const stopDevices = onSnapshot(readyDevices(spu), { includeMetadataChanges: true }, snapshot => {
+    if (snapshot.metadata.fromCache) return;
+    if (snapshot.empty) initial.resolve(true);
+    else added.resolve(snapshot.docs[0].data());
+  }, error => { initial.reject(error); added.reject(error); });
+  t.after(stopDevices);
+  await initial.promise;
+
+  delivery = "PROVIDER_ACCEPTED";
+  pushStatus = "NOTIFICATIONS_OFF";
+  await assert.rejects(add(), { code: "failed-precondition", message: /notifications are turned off/ });
+  assert.equal((await row.get()).exists, false);
+  assert.deepEqual(checks, []);
+
+  pushStatus = "READY";
+  rejectPushAddress = true;
+  await assert.rejects(add(), { code: "failed-precondition", message: /no longer valid/ });
+  assert.equal((await row.get()).exists, false);
+  assert.equal((await proofRecord.get()).exists, false);
+  assert.equal((await getDocs(readyDevices(spu))).size, 0);
+
+  const smsAccepted = Promise.withResolvers();
+  const automaticResponse = Promise.withResolvers();
+  beforeHandsetResponds = () => {
+    smsAccepted.resolve();
+    return automaticResponse.promise;
+  };
+  rejectPushAddress = false;
+  const adding = add();
+  await smsAccepted.promise;
+  assert.equal((await row.get()).exists, false);
+  assert.equal((await proofRecord.get()).get("status"), "WAITING");
+  await assert.rejects(add(), { code: "already-exists" });
+  assert.equal(smsCalls.length, 4);
+  automaticResponse.resolve();
+  assert.deepEqual(await adding, { added: true });
+  assert.deepEqual(checks, [token, token]);
+  assert.equal((await added.promise).talkToUs, false);
+  assert.equal((await proofRecord.get()).exists, false);
+  await assert.rejects(add(), { code: "already-exists" });
+  assert.equal(smsCalls.length, 4);
+  await assertFails(getDoc(doc(spu, devices, "27820000002")));
+  assert.deepEqual(await managePushHandset(db, { id, token, deviceKey }), { paired: true });
+  assert.equal((await send())[1], "SKIPPED");
   const switchDevice = (on, previous) => manage({ action: "devices", changes: [{ id, on, previous }] });
   await switchDevice(true, false);
-  assert.equal((await send())[1], "SKIPPED");
-  const installationId = randomUUID();
-  const receipt = await managePushHandset(db, { token, installationId, code });
-  assert.equal(receipt.id, id);
-  assert.equal((await send())[1], "SKIPPED");
-  await assert.rejects(manage({ action: "confirm", id, confirmation: "9999999" }), { code: "permission-denied" });
-  await manage({ action: "confirm", id, confirmation: receipt.confirmation });
-  assert.equal((await row.get()).get("pairingState"), "PAIRED");
-  await assert.rejects(managePushHandset(db, { token, installationId, code }), { code: "permission-denied" });
+  assert.deepEqual(checks, [token, token]);
   const [enquiryId, status] = await send();
   assert.equal(status, "PROVIDER_ACCEPTED");
   assert.deepEqual(calls, [{
@@ -101,8 +175,8 @@ test("SPU manages independent User and Device destinations in a clean directory"
   await switchDevice(false, true);
   assert.equal((await send())[1], "SKIPPED");
   await manage({ action: "remove", id });
-  assert.equal((await getDocs(collection(spu, devices))).size, 0);
+  assert.equal((await getDocs(readyDevices(spu))).size, 0);
   assert.equal((await db.collection(privateBindings).doc(id).get()).exists, false);
-  await assert.rejects(managePushHandset(db, { id, token, deviceKey: receipt.deviceKey }), { code: "failed-precondition" });
+  await assert.rejects(managePushHandset(db, { id, token, deviceKey }), { code: "failed-precondition" });
   assert.equal((await send())[1], "SKIPPED");
 });

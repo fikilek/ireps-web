@@ -141,7 +141,7 @@ service cloud.firestore {
       allow write: if false;
     }
     match /push_notification_devices/{id} {
-      allow read: if smarsTalkToUsManager();
+      allow read: if smarsTalkToUsManager() && resource.data.pairingState == "PAIRED";
       allow write: if false;
     }
     match /talk_to_us_access/{uid} {

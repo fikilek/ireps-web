@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
@@ -18,11 +18,16 @@ const roleText = role => role === "SALES" ? "Sales" : role || "NAv";
 function useDirectory(path) {
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState(false);
-  useEffect(() => path ? onSnapshot(collection(db, path), { includeMetadataChanges: true }, result => {
-    if (result.metadata.fromCache || result.metadata.hasPendingWrites) return;
-    setSnapshot(result.docs.map(doc => ({ ...doc.data(), id: doc.id })));
-    setError(false);
-  }, () => setError(true)) : undefined, [path]);
+  useEffect(() => {
+    if (!path) return;
+    const ref = collection(db, path);
+    const source = path === "push_notification_devices" ? query(ref, where("pairingState", "==", "PAIRED")) : ref;
+    return onSnapshot(source, { includeMetadataChanges: true }, result => {
+      if (result.metadata.fromCache || result.metadata.hasPendingWrites) return;
+      setSnapshot(result.docs.map(doc => ({ ...doc.data(), id: doc.id })));
+      setError(false);
+    }, () => setError(true));
+  }, [path]);
   return { snapshot, error };
 }
 
@@ -61,7 +66,8 @@ function PushDirectory({ devices }) {
       success(data);
     } catch (failure) {
       const expected = ["functions/already-exists", "functions/invalid-argument", "functions/aborted",
-        "functions/permission-denied", "functions/not-found"].includes(failure.code);
+        "functions/permission-denied", "functions/not-found", "functions/failed-precondition",
+        "functions/unavailable"].includes(failure.code);
       setNotice({ error: true, message: expected ? failure.message : "Could not save. Try again." });
     } finally {
       setBusy(false);
@@ -91,11 +97,9 @@ function PushDirectory({ devices }) {
     const values = new FormData(event.currentTarget);
     const action = dialog.action;
     if (action === "add") {
-      void submit({ action, mobileNumber: values.get("number") }, ({ code }) => setDialog({ action: "showCode", code }));
-    } else if (action === "confirm") {
-      void submit({ action, id: dialog.id, confirmation: values.get("confirmation") }, () => {
+      void submit({ action, mobileNumber: values.get("number") }, () => {
         setDialog(null);
-        setNotice({ message: "Device paired." });
+        setNotice({ message: "Device added. It is ready for push notifications." });
       });
     } else if (action === "remove") {
       void submit({ action, id: dialog.id }, () => {
@@ -125,8 +129,6 @@ function PushDirectory({ devices }) {
     render: row => <div className="talk-to-us-settings-user">
       <button type="button" className="btn" aria-pressed={selected === row.id}
         onClick={() => setSelected(id => id === row.id ? null : row.id)}>{row.mobileNumber}</button>
-      {row.pairingState === "PENDING" && <small>Waiting for pairing</small>}
-      {row.pairingState === "CLAIMED" && <small>Waiting for confirmation</small>}
     </div>,
   }, featureColumn] : [
     { key: "name", label: "User", filter: "text", value: row => row.name,
@@ -137,15 +139,6 @@ function PushDirectory({ devices }) {
   ];
 
   const actions = devices && <div className="talk-to-us-settings-actions">
-    {current?.pairingState === "CLAIMED" && (
-      <button className="btn" type="button" disabled={busy}
-        onClick={() => setDialog({ action: "confirm", id: current.id })}>Confirm pairing</button>
-    )}
-    {current && current.pairingState !== "PAIRED" && (
-      <button className="btn" type="button" disabled={busy} onClick={() => {
-        void submit({ action: "code", id: current.id }, ({ code }) => setDialog({ action: "showCode", code }));
-      }}>New pairing code</button>
-    )}
     <button className="btn" type="button" disabled={!current || busy}
       onClick={() => setDialog({ action: "remove", id: current.id, number: current.mobileNumber })}>Remove device</button>
     <button className="btn" type="button" disabled={busy}
@@ -169,21 +162,23 @@ function PushDirectory({ devices }) {
         <IrepsTable title={title} rows={rows} columns={columns} loading={loading}
           showDownloads={false} toolbar={actions} emptyText={devices ? "No devices registered." : "No users match the filters."} />
       )}
-      <dialog ref={modal} className="panel" style={{ width: "min(420px, 92%)" }} onCancel={() => setDialog(null)}>
-        {dialog && <form onSubmit={editDevice} key={dialog.action}>
-          <h2>{({ add: "Add device", showCode: "Pair this phone", confirm: "Confirm pairing", remove: "Remove device?" })[dialog.action]}</h2>
-          {dialog.action === "add" && <label>Mobile number <input name="number" type="tel" required aria-label="Mobile number" /></label>}
-          {dialog.action === "showCode" && <p>Enter <strong>{dialog.code}</strong> in <strong>Register this device</strong> on iREPS DEV.</p>}
-          {dialog.action === "confirm" && <label>Confirmation code from the phone <input name="confirmation" inputMode="numeric" required minLength={6} maxLength={6} /></label>}
+      <dialog ref={modal} className="panel" style={{ width: "min(420px, 92%)" }} onCancel={event => {
+        if (busy) event.preventDefault();
+        else { setDialog(null); setNotice(null); }
+      }}>
+        {dialog && <form onSubmit={editDevice} key={dialog.action} aria-busy={busy}>
+          <h2>{dialog.action === "add" ? "Add device" : "Remove device?"}</h2>
+          {dialog.action === "add" && <label>Mobile number <input name="number" type="tel" required disabled={busy} /></label>}
           {dialog.action === "remove" && <p>{dialog.number}</p>}
+          {busy && dialog.action === "add" && <p role="status">Checking whether this phone can receive push notifications…</p>}
           {notice?.error && <p role="alert">{notice.message}</p>}
           <div className="talk-to-us-settings-actions">
             <button className="btn" type="button" disabled={busy} onClick={() => { setDialog(null); setNotice(null); }}>
-              {dialog.action === "showCode" ? "Done" : "Cancel"}
+              Cancel
             </button>
-            {dialog.action !== "showCode" && <button className="btn blue" type="submit" disabled={busy}>
-              {({ add: "Add device", confirm: "Confirm pairing", remove: "Remove device" })[dialog.action]}
-            </button>}
+            <button className="btn blue" type="submit" disabled={busy}>
+              {dialog.action === "add" ? "Add device" : "Remove device"}
+            </button>
           </div>
         </form>}
       </dialog>

@@ -1,13 +1,18 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { defineJsonSecret, defineString } from "firebase-functions/params";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { acceptAndroidVerification, requestAndroidVerification, verificationRef } from "./androidDeviceVerification.js";
+import { submitDeviceVerificationSms } from "./bulkSms.js";
 import { requireEnabledTalkToUsAuth, requireTalkToUsAccount } from "./accessSettings.js";
 
 const root = "push_notification_devices";
 const bindings = "push_notification_device_bindings";
 const users = "push_notification_users";
-const tenMinutes = 10 * 60 * 1000;
+const bulkSmsCredentials = defineJsonSecret("TALK_TO_US_DEV_BULKSMS_TOKEN");
+const androidSmsHash = defineString("TALK_TO_US_DEV_ANDROID_SMS_HASH", { default: "" });
 const deviceIdPattern = /^[1-9]\d{7,14}$/u;
 const uidPattern = /^[^/\s]{1,128}$/u;
 const installationPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -16,7 +21,6 @@ const hex = /^[0-9a-f]{64}$/iu;
 const invalidToken = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token"]);
 const uncertainSend = new Set(["messaging/server-unavailable", "messaging/internal-error", "messaging/unknown-error"]);
 const now = () => FieldValue.serverTimestamp();
-const expired = binding => (binding.get("expiresAt")?.toMillis() ?? 0) <= Date.now();
 const hash = value => createHash("sha256").update(value).digest("hex");
 
 const bad = text => new HttpsError("invalid-argument", text);
@@ -73,7 +77,9 @@ async function saveSwitches(db, transaction, uid, payload, device) {
     const [target, policy] = device
       ? await transaction.get(ref).then(snapshot => [snapshot, snapshot])
       : await Promise.all([transaction.get(db.collection("users").doc(row.id)), transaction.get(ref)]);
-    if (!target.exists) throw new HttpsError("not-found", "A selected row is no longer available.");
+    if (!target.exists || (device && target.get("pairingState") !== "PAIRED")) {
+      throw new HttpsError("not-found", "A selected row is no longer available.");
+    }
     const current = policy.get("talkToUs") === true;
     if (current !== row.previous && current !== row.on) throw stale();
     return { ref, on: row.on, current };
@@ -84,86 +90,101 @@ async function saveSwitches(db, transaction, uid, payload, device) {
   return { saved: true };
 }
 
-export async function managePushDestinations(db, auth, uid, payload) {
+function requireVerifiedHandset(snapshot) {
+  const receipt = snapshot.data();
+  if (receipt?.status !== "VERIFIED" || !(receipt.expiresAt instanceof Timestamp) || receipt.expiresAt.toMillis() <= Date.now()
+    || !(receipt.verifiedAt instanceof Timestamp)
+    || !installationPattern.test(receipt.installationId ?? "")
+    || !tokenPattern.test(receipt.token ?? "")
+    || !hex.test(receipt.deviceKeyHash ?? "")) {
+    throw new HttpsError("failed-precondition", "iREPS could not verify this phone for push notifications. The device was not added.");
+  }
+  return receipt;
+}
+
+async function addVerifiedHandset(db, auth, uid, mobileNumber, messaging, sendSms) {
+  await requireSpu(db, auth, uid, db);
+  const id = parseMobile(mobileNumber);
+  const [rowRef, bindingRef] = refs(db, id);
+  const receiptRef = verificationRef(db, id);
+  const existing = await rowRef.get();
+  if (existing.get("pairingState") === "PAIRED") {
+    throw new HttpsError("already-exists", "That mobile number is already listed.");
+  }
+  const receipt = await requestAndroidVerification(db, id, sendSms);
+  const { token, installationId, deviceKeyHash } = requireVerifiedHandset(receipt);
+  try {
+    await messaging.send({ token, data: { type: "validateAndroidPush" } }, true);
+  } catch (error) {
+    await db.runTransaction(async transaction => {
+      const current = await transaction.get(receiptRef);
+      if (current.exists && receipt.updateTime.isEqual(current.updateTime)) transaction.delete(receiptRef);
+    });
+    const rejected = invalidToken.has(error.code) || error.code === "messaging/mismatched-credential";
+    throw new HttpsError(
+      rejected ? "failed-precondition" : "unavailable",
+      rejected ? "This phone's Android push registration is no longer valid."
+        : "iREPS could not check Android push availability. Try again.",
+    );
+  }
+
+  return db.runTransaction(async transaction => {
+    await requireSpu(db, auth, uid, transaction);
+    const [currentRow, currentReceipt] = await Promise.all([transaction.get(rowRef), transaction.get(receiptRef)]);
+    if (currentRow.get("pairingState") === "PAIRED") {
+      throw new HttpsError("already-exists", "That mobile number is already listed.");
+    }
+    requireVerifiedHandset(currentReceipt);
+    if (!receipt.updateTime.isEqual(currentReceipt.updateTime)) throw stale();
+    const other = await transaction.get(db.collection(bindings).where("installationId", "==", installationId).limit(2));
+    if (other.docs.some(binding => binding.id !== id)) {
+      throw new HttpsError("already-exists", "That Android handset is already listed under another mobile number.");
+    }
+
+    transaction.set(rowRef, {
+      mobileNumber: "+" + id, talkToUs: false, pairingState: "PAIRED", createdAt: now(), updatedAt: now(), updatedByUid: uid,
+    });
+    transaction.set(bindingRef, { installationId, token, deviceKeyHash });
+    transaction.delete(receiptRef);
+    return { added: true };
+  });
+}
+
+export async function managePushDestinations(db, auth, uid, payload, messaging, sendSms) {
   if (!payload || typeof payload !== "object") throw bad("Choose an action.");
-  const action = payload.action;
-  const code = action === "add" || action === "code" ? randomBytes(5).toString("hex").toUpperCase() : "";
+  const { action } = payload;
+  if (action === "add") return addVerifiedHandset(db, auth, uid, payload.mobileNumber, messaging, sendSms);
+
   return db.runTransaction(async transaction => {
     await requireSpu(db, auth, uid, transaction);
     if (action === "users" || action === "devices") {
       return saveSwitches(db, transaction, uid, payload, action === "devices");
     }
-    const id = action === "add" ? parseMobile(payload.mobileNumber) : payload.id;
-    const [rowRef, bindingRef] = refs(db, id);
-    const [row, binding] = await Promise.all([transaction.get(rowRef), transaction.get(bindingRef)]);
-    const audit = { updatedAt: now(), updatedByUid: uid };
-    if (action === "add") {
-      if (row.exists || binding.exists) throw new HttpsError("already-exists", "That mobile number is already listed.");
-      transaction.create(rowRef, { mobileNumber: "+" + id, talkToUs: false, pairingState: "PENDING", createdAt: now(), ...audit });
-      transaction.create(bindingRef, { codeHash: hash(code), expiresAt: Timestamp.fromMillis(Date.now() + tenMinutes) });
-      return { code };
-    }
-    if (!row.exists) throw missing();
-    if (action === "remove") {
-      transaction.delete(rowRef);
-      transaction.delete(bindingRef);
-      return { removed: true };
-    }
-    if (action === "code" && row.get("pairingState") !== "PAIRED") {
-      transaction.update(rowRef, { pairingState: "PENDING", ...audit });
-      transaction.set(bindingRef, { codeHash: hash(code), expiresAt: Timestamp.fromMillis(Date.now() + tenMinutes) });
-      return { code };
-    }
-    if (action === "confirm") {
-      if (row.get("pairingState") !== "CLAIMED" || expired(binding)
-        || !matches(payload.confirmation, binding.get("confirmationHash"))) {
-        throw denied();
-      }
-      transaction.update(rowRef, { pairingState: "PAIRED", ...audit });
-      transaction.update(bindingRef, { expiresAt: FieldValue.delete(), confirmationHash: FieldValue.delete() });
-      return { paired: true };
-    }
-    throw stale();
+    if (action !== "remove") throw bad("Choose an action.");
+    const [rowRef, bindingRef] = refs(db, payload.id);
+    if (!(await transaction.get(rowRef)).exists) throw missing();
+    transaction.delete(rowRef);
+    transaction.delete(bindingRef);
+    return { removed: true };
   });
 }
 
 export async function managePushHandset(db, payload) {
-  const { code, id, deviceKey, token, installationId } = payload ?? {};
+  const { id, deviceKey, token } = payload ?? {};
   if (typeof token !== "string" || !tokenPattern.test(token)) throw bad("Android could not obtain a notification address.");
-  if (id !== undefined) {
-    if (typeof deviceKey !== "string" || !hex.test(deviceKey)) throw denied();
-    const [rowRef, bindingRef] = refs(db, id);
-    return db.runTransaction(async transaction => {
-      const [row, binding] = await Promise.all([transaction.get(rowRef), transaction.get(bindingRef)]);
-      if (!row.exists || !binding.exists) throw new HttpsError("failed-precondition", "Register this phone again.");
-      if (!matches(deviceKey, binding.get("deviceKeyHash"))) throw denied();
-      if (row.get("pairingState") === "CLAIMED" && expired(binding)) {
-        throw new HttpsError("failed-precondition", "The pairing code expired.");
-      }
-      if (binding.get("token") !== token) transaction.update(bindingRef, { token });
-      return { paired: row.get("pairingState") === "PAIRED" };
-    });
-  }
-  if (typeof code !== "string" || !/^[0-9A-F]{10}$/u.test(code)
-    || typeof installationId !== "string" || !installationPattern.test(installationId)) throw bad("Enter the setup code from SPU.");
-  const confirmation = String(randomInt(100000, 1000000));
-  const credential = randomBytes(32).toString("hex");
+  if (typeof deviceKey !== "string" || !hex.test(deviceKey)) throw denied();
+  const [rowRef, bindingRef] = refs(db, id);
   return db.runTransaction(async transaction => {
-    const result = await transaction.get(db.collection(bindings).where("codeHash", "==", hash(code)).limit(2));
-    if (result.size !== 1) throw denied();
-    const binding = result.docs[0];
-    const row = await transaction.get(db.collection(root).doc(binding.id));
-    const prior = await transaction.get(db.collection(bindings).where("installationId", "==", installationId).limit(1));
-    if (!prior.empty) throw new HttpsError("already-exists", "This phone is already paired with another device entry.");
-    if (!row.exists || row.get("pairingState") !== "PENDING" || expired(binding)) {
-      throw denied();
+    const [row, binding] = await Promise.all([transaction.get(rowRef), transaction.get(bindingRef)]);
+    if (row.get("pairingState") !== "PAIRED" || !binding.exists) {
+      const pending = await transaction.get(verificationRef(db, id));
+      if (pending.get("status") === "VERIFIED" && matches(deviceKey, pending.get("deviceKeyHash"))
+        && pending.get("expiresAt").toMillis() > Date.now()) return { paired: false };
+      throw new HttpsError("failed-precondition", "This phone is no longer registered.");
     }
-    transaction.update(row.ref, { pairingState: "CLAIMED", updatedAt: now() });
-    transaction.set(binding.ref, {
-      token, installationId, deviceKeyHash: hash(credential),
-      confirmationHash: hash(confirmation), expiresAt: Timestamp.fromMillis(Date.now() + tenMinutes),
-    });
-    return { id: row.id, deviceKey: credential, confirmation };
+    if (!matches(deviceKey, binding.get("deviceKeyHash"))) throw denied();
+    if (binding.get("token") !== token) transaction.update(bindingRef, { token });
+    return { paired: true };
   });
 }
 
@@ -229,12 +250,20 @@ export async function deliverManagedTalkToUsPush(db, messaging, enquiryId) {
   return accepted || uncertain ? "UNCERTAIN" : "FAILED";
 }
 
-export const setSpuPushDestinations = onCall({ maxInstances: 2, concurrency: 4 }, request => {
+export const setSpuPushDestinations = onCall({
+  maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: [bulkSmsCredentials],
+}, request => {
   checkDev();
-  return managePushDestinations(getFirestore(), getAuth(), request.auth?.uid, request.data);
+  const sendSms = (number, proof) => submitDeviceVerificationSms(number, proof, androidSmsHash.value(), bulkSmsCredentials.value());
+  return managePushDestinations(getFirestore(), getAuth(), request.auth?.uid, request.data, getMessaging(), sendSms);
 });
 
 export const pairSpuPushDevice = onCall({ maxInstances: 2, concurrency: 4 }, request => {
   checkDev();
   return managePushHandset(getFirestore(), request.data);
+});
+
+export const verifySpuPushDevice = onCall({ maxInstances: 2, concurrency: 8 }, request => {
+  checkDev();
+  return acceptAndroidVerification(getFirestore(), request.data);
 });
