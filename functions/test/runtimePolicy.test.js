@@ -31,6 +31,7 @@ const addedEndpoints = {
   pairSpuPushDevice: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setSpuPushDestinations: { maxInstances: 2, concurrency: 4, timeoutSeconds: 65, type: "callableTrigger" },
   verifySpuPushDevice: { maxInstances: 2, concurrency: 8, timeoutSeconds: 60, type: "callableTrigger" },
+  recordTalkToUsPushReceipt: { maxInstances: 2, concurrency: 8, timeoutSeconds: 60, type: "callableTrigger" },
   receiveDevSmsDelivery: { maxInstances: 2, concurrency: 8, timeoutSeconds: 20, type: "httpsTrigger" },
   saveTalkToUsSettings: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setTalkToUsPushRegistration: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },

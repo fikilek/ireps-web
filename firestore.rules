@@ -144,6 +144,14 @@ service cloud.firestore {
       allow read: if smarsTalkToUsManager() && resource.data.pairingState == "PAIRED";
       allow write: if false;
     }
+    match /talk_to_us_push_deliveries/{enquiryId} {
+      allow read: if smarsTalkToUsManager();
+      allow write: if false;
+      match /devices/{id} {
+        allow read: if smarsTalkToUsManager();
+        allow write: if false;
+      }
+    }
     match /talk_to_us_access/{uid} {
       allow get: if smarsTalkToUsManager() || (own(uid) && smarsTalkToUsSales());
       allow list: if smarsTalkToUsManager();

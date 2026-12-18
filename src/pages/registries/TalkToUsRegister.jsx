@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import DataActionButton from "../../components/table/DataActionButton";
 import IrepsTable from "../../components/table/IrepsTable";
 import { filterIrepsTableRows } from "../../components/table/irepsTableModel";
 import { Empty, Icon, Metric } from "./TalkToUsManagementParts";
 import { enquiryDate } from "./talkToUsReporting";
+import { db } from "../../firebase";
+import { formatSastDateTime } from "../../utils/formatSastDateTime";
 import TalkToUsEnquiryDrawer from "./TalkToUsEnquiryDrawer";
 import "./talkToUsRegister.css";
 
@@ -15,14 +18,44 @@ function contentKind(item) {
   return item.message ? "Text only" : "Contact only";
 }
 
-export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiryLink }) {
+function PushDeliveryDialog({ enquiryId, close }) {
+  const modal = useRef(null);
+  const [devices, setDevices] = useState([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!modal.current.open) modal.current.showModal();
+    const source = collection(db, "talk_to_us_push_deliveries", enquiryId, "devices");
+    return onSnapshot(query(source, orderBy("deliveredAt")), { includeMetadataChanges: true }, snapshot => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+      setDevices(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })));
+      setError(false);
+    }, () => setError(true));
+  }, [enquiryId]);
+
+  return <dialog ref={modal} className="talk-to-us-delivery-dialog" aria-labelledby="push-delivery-title"
+    onCancel={event => { event.preventDefault(); close(); }}>
+    <h2 id="push-delivery-title">Push delivery</h2>
+    {error ? <p role="alert">Could not load delivery details.</p> : <table>
+      <thead><tr><th scope="col">Mobile number</th><th scope="col">Delivered at (SAST)</th></tr></thead>
+      <tbody>{devices.map(device => <tr key={device.id}>
+        <td>{device.mobileNumber}</td><td>{formatSastDateTime(device.deliveredAt)}</td>
+      </tr>)}</tbody>
+    </table>}
+    <div className="talk-to-us-delivery-actions"><button className="btn" type="button" onClick={close}>Close</button></div>
+  </dialog>;
+}
+
+export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiryLink, deliveries }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [filters, setFilters] = useState({});
+  const [deliveryEnquiry, setDeliveryEnquiry] = useState(null);
   const selected = params.get("enquiry");
 
   const alertsByEnquiry = new Map(alerts?.map(alert => [alert.enquiryId, alert]));
   const alertStatus = row => alertsByEnquiry.has(row.id) ? "Recorded" : "NAv";
+  const deliveryCounts = new Map(deliveries?.rows?.map(row => [row.id, row.count]));
+  const deliveryCount = row => deliveryCounts.get(row.id) ?? 0;
   const updatedAt = row => row.updatedAt ?? row.receivedAt;
   const columns = [
     { key: "id", label: "ID", filter: "text", value: row => row.id,
@@ -42,6 +75,16 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
       render: row => <><Icon name={row.voiceClip ? "mic" : "mail"} /> {contentKind(row)}</> },
     { key: "alerts", label: "Alerts", filter: "select", filterOptions: ["Recorded", "NAv"], value: alertStatus,
       render: row => <span className={alertsByEnquiry.has(row.id) ? "status ok" : "status"}>{alertStatus(row)}</span> },
+    ...(deliveries ? [{
+      key: "pushDelivery", label: "Push delivery", sortable: true, value: deliveryCount,
+      render: row => {
+        if (deliveries.error) return null;
+        const count = deliveryCount(row);
+        return count > 0
+          ? <DataActionButton haspopup="dialog" onClick={() => setDeliveryEnquiry(row.id)}>{count}</DataActionButton>
+          : <span>0</span>;
+      },
+    }] : []),
     { key: "updated", label: "Last updated", filter: "date", sortEmptyLast: true,
       value: row => updatedAt(row)?.toMillis(),
       sortValue: row => updatedAt(row)?.toMillis(),
@@ -68,6 +111,7 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
         <Metric label="With voice clip" icon="mic" source="Included in matching enquiries" value={matches?.filter(row => row.voiceClip).length} teal />
         <Metric label="Contact only" icon="mail" source="Neither message nor clip supplied" value={matches?.filter(row => contentKind(row) === "Contact only").length} />
       </div>
+      {deliveries?.error && <p role="alert">Could not load push delivery counts.</p>}
       {error ? <div role="alert"><Empty title="Enquiry register unavailable" icon="inbox">The enquiry register could not be loaded.</Empty></div> :
         <IrepsTable
           title="Submitted enquiries"
@@ -76,13 +120,15 @@ export default function TalkToUsRegister({ rows, error, alerts, reasons, enquiry
           filteredRows={matches}
           filters={filters}
           onFiltersChange={setFilters}
-          loading={!rows}
+          loading={!rows || Boolean(deliveries && !deliveries.rows && !deliveries.error)}
           loadingText="Loading enquiries…"
           showLoadingSpinner
           showDownloads={false}
           emptyText="No enquiries match the current filters."
         />}
       <div className="notice register-note"><Icon name="info" /> Each enquiry is counted once. Opening details does not mark it answered or change its handling history.</div>
+      {deliveries && deliveryEnquiry &&
+        <PushDeliveryDialog key={deliveryEnquiry} enquiryId={deliveryEnquiry} close={() => setDeliveryEnquiry(null)} />}
       {selected && /^[a-z0-9]{20}$/iu.test(selected) &&
         <TalkToUsEnquiryDrawer key={selected} id={selected} reasons={reasons} alert={alertsByEnquiry.get(selected)} close={closeDrawer} />}
     </div>

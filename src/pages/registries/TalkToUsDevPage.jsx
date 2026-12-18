@@ -5,7 +5,7 @@ import { useAuth } from "../../auth/useAuth";
 import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
-import { enquiryRegisterPath, talkToUsViews } from "./talkToUsNavigation";
+import { canManageTalkToUsSettings, enquiryRegisterPath, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
 import "./talkToUsManagement.css";
 
@@ -19,6 +19,7 @@ function useRows(factory) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(false);
   useEffect(() => {
+    if (!factory) return;
     const stream = factory();
     return onSnapshot(stream, { includeMetadataChanges: true }, snapshot => {
       if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
@@ -69,14 +70,20 @@ function ActivityView({ uid }) {
   return <TalkToUsActivity rows={rows} rowError={rowError} alerts={alerts} alertError={alertError} reasons={reasons} />;
 }
 
-function RegisterView({ uid }) {
+function deliveryQuery() {
+  return collection(db, "talk_to_us_push_deliveries");
+}
+
+function RegisterView({ uid, showDeliveries }) {
   const { rows, error } = useRows(enquiryQuery);
   const { alerts } = usePersonalAlerts(uid);
-  return <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink} />;
+  const deliveries = useRows(showDeliveries ? deliveryQuery : null);
+  return <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink}
+    deliveries={showDeliveries ? deliveries : null} />;
 }
 
 export default function TalkToUsDevPage() {
-  const { uid } = useAuth();
+  const { uid, profile } = useAuth();
   const { talkToUsAccess } = useOutletContext() || {};
   const { view } = useParams();
   const { search } = useLocation();
@@ -88,7 +95,10 @@ export default function TalkToUsDevPage() {
   }
 
   if (view === "activity") return <ActivityView uid={uid} />;
-  if (view === "enquiry-register") return <RegisterView uid={uid} />;
+  if (view === "enquiry-register") {
+    const project = db.app.options.projectId;
+    return <RegisterView uid={uid} showDeliveries={project === "ireps2" && canManageTalkToUsSettings(profile, project)} />;
+  }
 
   return <NotificationDeliveryView uid={uid} />;
 }

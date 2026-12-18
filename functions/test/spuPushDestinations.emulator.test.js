@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
@@ -8,7 +8,7 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { acceptAndroidVerification, acceptCarrierDelivery } from "../talkToUs/androidDeviceVerification.js";
 import { dispatchTalkToUsPush } from "../talkToUs/pushDelivery.js";
-import { managePushDestinations, managePushHandset } from "../talkToUs/spuPushDestinations.js";
+import { acceptTalkToUsPushReceipt, managePushDestinations, managePushHandset } from "../talkToUs/spuPushDestinations.js";
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = "demo-ireps-push-destinations";
@@ -53,9 +53,9 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
       checks.push(message.token);
       if (rejectPushAddress) throw Object.assign(new Error(), { code: "messaging/registration-token-not-registered" });
     },
-    async sendEachForMulticast(message) {
-      calls.push(message);
-      return { successCount: message.tokens.length, responses: message.tokens.map(() => ({ success: true })) };
+    async sendEach(messages) {
+      calls.push(messages);
+      return { successCount: messages.length, responses: messages.map(() => ({ success: true })) };
     },
   };
   const deviceKey = "a".repeat(64);
@@ -198,9 +198,28 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
   assert.equal(changed.createdAt.toMillis(), addedRow.createdAt.toMillis());
   const [enquiryId, status] = await send();
   assert.equal(status, "PROVIDER_ACCEPTED");
-  assert.deepEqual(calls, [{
-    tokens: [token], android: { priority: "high" }, data: { type: "talkToUsEnquiry", enquiryId },
-  }]);
+  assert.equal(calls.length, 1);
+  const [message] = calls[0];
+  assert.equal(message.token, token);
+  assert.equal(message.data.type, "talkToUsEnquiry");
+  assert.equal(message.data.enquiryId, enquiryId);
+  assert.match(message.data.receiptProof, /^[0-9a-f]{64}$/u);
+  const summary = db.collection("talk_to_us_push_deliveries").doc(enquiryId);
+  assert.equal((await summary.get()).exists, false);
+  await assertFails(getDocs(collection(spu, "talk_to_us_push_outbox", enquiryId, "destinations")));
+  await assertFails(getDocs(collection(admin, "talk_to_us_push_deliveries")));
+  await assertFails(setDoc(doc(spu, summary.path), { count: 3 }));
+  const receipt = { enquiryId, id, deviceKey, proof: message.data.receiptProof };
+  await assert.rejects(acceptTalkToUsPushReceipt(db, { ...receipt, proof: "f".repeat(64) }), { code: "permission-denied" });
+  await assert.rejects(acceptTalkToUsPushReceipt(db, { ...receipt, deviceKey: "b".repeat(64) }), { code: "permission-denied" });
+  await acceptTalkToUsPushReceipt(db, receipt);
+  const receiptDoc = doc(spu, summary.path, "devices", id);
+  const firstReceipt = (await getDoc(receiptDoc)).data();
+  assert.equal(firstReceipt.mobileNumber, "+" + id);
+  assert.ok(firstReceipt.deliveredAt.toMillis());
+  await acceptTalkToUsPushReceipt(db, receipt);
+  assert.deepEqual((await getDoc(receiptDoc)).data(), firstReceipt);
+  assert.equal((await getDoc(doc(spu, summary.path))).data().count, 1);
 
   await manage({ action: "users", changes: [{ id: "fieldworker", on: true, previous: false }] });
   const policy = doc(spu, policies, "fieldworker");
@@ -208,7 +227,7 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
   await assertFails(setDoc(policy, { talkToUs: false }));
   assert.equal((await send())[1], "PROVIDER_ACCEPTED");
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[1].tokens, [token]);
+  assert.deepEqual(calls[1].map(message => message.token), [token]);
   await switchDevice(false, true);
   assert.equal((await send())[1], "SKIPPED");
   await manage({ action: "remove", id });
@@ -216,4 +235,28 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
   assert.equal((await db.collection(privateBindings).doc(id).get()).exists, false);
   await assert.rejects(managePushHandset(db, { id, token, deviceKey }), { code: "failed-precondition" });
   assert.equal((await send())[1], "SKIPPED");
+
+  const ids = ["27820000003", "27820000004", "27820000005"];
+  const credentials = ids.map((id, index) => ({ id, deviceKey: String(index + 1).repeat(64) }));
+  for (const { id, deviceKey } of credentials) {
+    await db.collection(devices).doc(id).create({ pairingState: "PAIRED", talkToUs: true, pushConfirmedAt: new Date() });
+    await db.collection(privateBindings).doc(id).create({
+      token: "synthetic-device-token-" + id,
+      deviceKeyHash: createHash("sha256").update(deviceKey).digest("hex"),
+    });
+  }
+  const [laterEnquiry, laterStatus] = await send();
+  assert.equal(laterStatus, "PROVIDER_ACCEPTED");
+  const proofsByToken = new Map(calls.at(-1).map(message => [message.token, message.data.receiptProof]));
+  assert.equal(new Set(proofsByToken.values()).size, 3);
+  const confirmDevice = ({ id, deviceKey }) => acceptTalkToUsPushReceipt(db, {
+    enquiryId: laterEnquiry, id, deviceKey, proof: proofsByToken.get("synthetic-device-token-" + id),
+  });
+  const counts = doc(spu, "talk_to_us_push_deliveries", laterEnquiry);
+  await confirmDevice(credentials[0]);
+  assert.equal((await getDoc(counts)).data().count, 1);
+  await Promise.all([confirmDevice(credentials[1]), confirmDevice(credentials[2]), confirmDevice(credentials[2])]);
+  assert.equal((await getDoc(counts)).data().count, 3);
+  assert.equal((await getDocs(collection(spu, counts.path, "devices"))).size, 3);
+  await assertFails(getDocs(collection(admin, counts.path, "devices")));
 });

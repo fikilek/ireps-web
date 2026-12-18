@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
@@ -162,6 +162,39 @@ export async function managePushHandset(db, payload) {
   });
 }
 
+function destinationRef(db, enquiryId, id) {
+  return db.collection("talk_to_us_push_outbox").doc(enquiryId).collection("destinations").doc(id);
+}
+
+export async function acceptTalkToUsPushReceipt(db, payload) {
+  const { enquiryId, id, proof, deviceKey } = payload ?? {};
+  if (typeof enquiryId !== "string" || !/^[a-z0-9]{20}$/iu.test(enquiryId)
+    || typeof id !== "string" || !deviceIdPattern.test(id)
+    || typeof proof !== "string" || !hex.test(proof)
+    || typeof deviceKey !== "string" || !hex.test(deviceKey)) throw denied();
+
+  const summary = db.collection("talk_to_us_push_deliveries").doc(enquiryId);
+  const receipt = summary.collection("devices").doc(id);
+  return db.runTransaction(async transaction => {
+    const [destination, previous] = await Promise.all([
+      transaction.get(destinationRef(db, enquiryId, id)), transaction.get(receipt),
+    ]);
+    if (!matches(proof, destination.get("proofHash")) || !matches(deviceKey, destination.get("deviceKeyHash"))) {
+      throw denied();
+    }
+    if (!previous.exists) {
+      transaction.create(receipt, { mobileNumber: "+" + id, deliveredAt: now() });
+      transaction.set(summary, { count: FieldValue.increment(1) }, { merge: true });
+    }
+    return { recorded: true };
+  });
+}
+
+export const recordTalkToUsPushReceipt = onCall({ maxInstances: 2, concurrency: 8 }, request => {
+  checkDev();
+  return acceptTalkToUsPushReceipt(getFirestore(), request.data);
+});
+
 async function retireToken(db, id, token) {
   const [rowRef, bindingRef] = refs(db, id);
   await db.runTransaction(async transaction => {
@@ -187,33 +220,39 @@ export async function deliverManagedTalkToUsPush(db, messaging, enquiryId) {
           const [rowRef, bindingRef] = refs(db, candidate.id);
           const [row, binding] = await Promise.all([transaction.get(rowRef), transaction.get(bindingRef)]);
           const token = binding.get("token");
+          const deviceKeyHash = binding.get("deviceKeyHash");
           return row.get("talkToUs") === true && row.get("pairingState") === "PAIRED" && row.get("pushConfirmedAt")
-            && typeof token === "string" && tokenPattern.test(token) ? { id: row.id, token } : null;
+            && typeof token === "string" && tokenPattern.test(token)
+            && typeof deviceKeyHash === "string" && hex.test(deviceKeyHash) ? { id: row.id, token, deviceKeyHash } : null;
         }));
         const tokens = new Map();
         for (const device of current.filter(Boolean)) {
           if (sent.has(device.token)) continue;
-          const ids = tokens.get(device.token) ?? [];
-          ids.push(device.id);
-          tokens.set(device.token, ids);
+          if (!tokens.has(device.token)) tokens.set(device.token, { device, ids: [] });
+          tokens.get(device.token).ids.push(device.id);
         }
         return tokens;
       }, { readOnly: true });
-      const tokens = [...byToken.keys()];
-      if (!tokens.length) continue;
-      tokens.forEach(token => sent.add(token));
-      attempted += tokens.length;
-      const result = await messaging.sendEachForMulticast({
-        tokens,
-        android: { priority: "high" },
-        data: { type: "talkToUsEnquiry", enquiryId },
+      if (!byToken.size) continue;
+      const batch = db.batch();
+      const messages = [...byToken.values()].map(({ device }) => {
+        const receiptProof = randomBytes(32).toString("hex");
+        batch.create(destinationRef(db, enquiryId, device.id), {
+          proofHash: hash(receiptProof), deviceKeyHash: device.deviceKeyHash,
+        });
+        return { token: device.token, android: { priority: "high" },
+          data: { type: "talkToUsEnquiry", enquiryId, receiptProof } };
       });
+      await batch.commit();
+      messages.forEach(message => sent.add(message.token));
+      attempted += messages.length;
+      const result = await messaging.sendEach(messages);
       accepted += result.successCount;
       uncertain ||= result.responses.some(response => uncertainSend.has(response.error?.code));
       await Promise.all(result.responses.flatMap((response, index) => {
         if (!invalidToken.has(response.error?.code)) return [];
-        const token = tokens[index];
-        return byToken.get(token).map(id => retireToken(db, id, token));
+        const { token } = messages[index];
+        return byToken.get(token).ids.map(id => retireToken(db, id, token));
       }));
     }
   } catch {

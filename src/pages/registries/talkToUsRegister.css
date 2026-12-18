@@ -500,3 +500,45 @@
 .talk-to-us-register .enquiry-visitor small {
   display: block;
 }
+
+
+.talk-to-us-delivery-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  margin: auto;
+  overflow: auto;
+  padding: 24px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.26);
+}
+
+.talk-to-us-delivery-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.talk-to-us-delivery-dialog table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.talk-to-us-delivery-dialog th,
+.talk-to-us-delivery-dialog td {
+  padding: 9px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.talk-to-us-delivery-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
