@@ -7,7 +7,7 @@ import IrepsTable from "../../components/table/IrepsTable";
 import { db, functions } from "../../firebase";
 import ComingSoonPage from "../ComingSoonPage";
 import { Empty, Icon } from "../registries/TalkToUsManagementParts";
-import { canManageTalkToUsSettings, eligibleForTalkToUs, talkToUsReaderRoles } from "../registries/talkToUsNavigation";
+import { hasManagedTalkToUsPush, canManageTalkToUsSettings, eligibleForTalkToUs, talkToUsReaderRoles } from "../registries/talkToUsNavigation";
 import "../registries/talkToUsManagement.css";
 import "./talkToUsSettings.css";
 
@@ -25,7 +25,7 @@ export function AdminSettingsPage() {
     <section className="panel">
       <h1>Settings</h1>
       <div className="placeholder-grid">
-        {db.app.options.projectId === "ireps2" ? (
+        {hasManagedTalkToUsPush(db.app.options.projectId) ? (
           <Link className="placeholder-card talk-to-us-settings-link" to="/admin/settings/push-notifications">
             <h3>Push Notifications</h3>
             <p className="muted">Choose which users and devices iREPS can send push notifications to.</p>
@@ -101,7 +101,7 @@ function AccessSettings() {
   const [notice, setNotice] = useState(null);
   const loading = !users || !grants;
   const changes = [...draft.values()];
-  const signedOutPush = db.app.options.projectId === "ireps2";
+  const signedOutPush = hasManagedTalkToUsPush(db.app.options.projectId);
 
   const rows = loading ? [] : users.map(user => {
     const grant = grants.get(user.id);

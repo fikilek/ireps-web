@@ -1,8 +1,14 @@
+const confirmationTargets = {
+  ireps2: { label: "DEV", host: "ireps2.web.app" },
+  "ireps-test": { label: "TEST", host: "ireps-test.web.app" },
+};
+
 const messagesUrl = "https://rest.smsportal.com/v1/BulkMessages";
 const rejectedResponses = new Set([400, 401, 402, 403, 404, 422, 429]);
 
-export async function submitDeviceVerificationSms(destination, proof, credentials, carrierReference, request = fetch) {
-  if (!/^\+27[1-9]\d{8}$/u.test(destination) || !/^[0-9a-f]{32}$/u.test(proof)
+export async function submitDeviceVerificationSms(destination, proof, credentials, carrierReference, request = fetch, project = "ireps2") {
+  const target = Object.hasOwn(confirmationTargets, project) && confirmationTargets[project];
+  if (!target || !/^\+27[1-9]\d{8}$/u.test(destination) || !/^[0-9a-f]{32}$/u.test(proof)
     || !/^[0-9a-f]{48}$/u.test(carrierReference)) {
     return { status: "FAILED" };
   }
@@ -11,8 +17,8 @@ export async function submitDeviceVerificationSms(destination, proof, credential
     return { status: "FAILED" };
   }
 
-  const link = `https://ireps2.web.app/confirm-device#${destination.slice(1)}.${proof}`;
-  const content = `iREPS DEV: Confirm this phone for push.\n${link}`;
+  const link = `https://${target.host}/confirm-device#${destination.slice(1)}.${proof}`;
+  const content = `iREPS ${target.label}: Confirm this phone for push.\n${link}`;
   const authorization = Buffer.from(`${clientId}:${apiSecret}`).toString("base64");
   const response = await request(messagesUrl, {
     method: "POST",

@@ -32,7 +32,8 @@ import MreadRegistryPage from "../pages/registries/MreadRegistryPage";
 import AccountsRegistryPage from "../pages/registries/AccountsRegistryPage";
 import MreadStagingPage from "../pages/registries/MreadStagingPage";
 import TalkToUsDevPage from "../pages/registries/TalkToUsDevPage";
-import { talkToUsReaderRoles } from "../pages/registries/talkToUsNavigation";
+import TalkToUsTestEnquiry from "../pages/registries/TalkToUsTestEnquiry";
+import { canManageTalkToUsSettings, hasManagedTalkToUsPush, talkToUsReaderRoles } from "../pages/registries/talkToUsNavigation";
 
 import ReportsLandingPage from "../pages/reports/ReportsLandingPage";
 import GeneratedReportsPage from "../pages/reports/GeneratedReportsPage";
@@ -106,16 +107,22 @@ function AccountProfile() {
   return role === "SALES" ? <SalesProfile /> : <ProfilePage />;
 }
 
+function TestEnquiryRoute() {
+  const { profile } = useAuth();
+  return firebaseProjectId === "ireps-test" && canManageTalkToUsSettings(profile, firebaseProjectId)
+    ? <TalkToUsTestEnquiry /> : <Navigate to="/access-denied" replace />;
+}
+
 export default function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        {firebaseProjectId === "ireps2" && <Route path="/confirm-device" element={
+        {hasManagedTalkToUsPush(firebaseProjectId) && <Route path="/confirm-device" element={
           <main className="page auth-page">
             <section className="panel">
-              <h1>Confirm this device in iREPS DEV</h1>
-              <p>Open the SMS link with iREPS DEV on your Android phone to confirm its push address.</p>
+              <h1>Confirm this device in iREPS {firebaseProjectId === "ireps-test" ? "TEST" : "DEV"}</h1>
+              <p>Open the SMS link with the matching iREPS app on your Android phone to confirm its push address.</p>
             </section>
           </main>
         } />}
@@ -131,6 +138,7 @@ export default function AppRoutes() {
         >
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
 
+          {firebaseProjectId === "ireps-test" && <Route path="/talk-to-us/test-enquiry" element={<TestEnquiryRoute />} />}
           <Route
             path="/talk-to-us/:view?"
             element={

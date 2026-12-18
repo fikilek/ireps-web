@@ -6,6 +6,10 @@ export const talkToUsProjects = Object.freeze({
   "ireps-5c3e9": ["https://ireps-5c3e9.web.app", "https://app.ireps.co.za"],
 });
 
+export function usesManagedTalkToUsPush(project) {
+  return project === "ireps2" || project === "ireps-test";
+}
+
 export function talkToUsPushEnabledForProject(project) {
   return project === "ireps2";
 }

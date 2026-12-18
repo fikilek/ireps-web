@@ -6,12 +6,15 @@ import { defineJsonSecret } from "firebase-functions/params";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { acceptAndroidVerification, acceptCarrierDelivery, requestSmsDelivery, verificationRef } from "./androidDeviceVerification.js";
 import { submitDeviceVerificationSms } from "./smsPortal.js";
+import { usesManagedTalkToUsPush } from "./talkToUsProjects.js";
 import { requireEnabledTalkToUsAuth, requireTalkToUsAccount } from "./accessSettings.js";
 
 const root = "push_notification_devices";
 const bindings = "push_notification_device_bindings";
 const users = "push_notification_users";
-const smsPortalCredentials = defineJsonSecret("TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS");
+const project = process.env.GCLOUD_PROJECT;
+const smsPortalCredentials = defineJsonSecret(project === "ireps-test"
+  ? "TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS" : "TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS");
 const deviceIdPattern = /^[1-9]\d{7,14}$/u;
 const uidPattern = /^[^/\s]{1,128}$/u;
 const tokenPattern = /^[\w:-]{20,4096}$/u;
@@ -26,9 +29,9 @@ const missing = () => new HttpsError("not-found", "This phone is no longer regis
 const denied = () => new HttpsError("permission-denied", "This phone could not be verified.");
 const stale = () => new HttpsError("aborted", "These settings changed. Review the latest values and try again.");
 
-function checkDev() {
-  if (process.env.GCLOUD_PROJECT !== "ireps2") {
-    throw new HttpsError("unavailable", "Push notification settings are available in DEV.");
+function requireManagedPushProject() {
+  if (!usesManagedTalkToUsPush(project)) {
+    throw new HttpsError("unavailable", "Push notification settings are unavailable for this environment.");
   }
 }
 
@@ -191,7 +194,7 @@ export async function acceptTalkToUsPushReceipt(db, payload) {
 }
 
 export const recordTalkToUsPushReceipt = onCall({ maxInstances: 2, concurrency: 8 }, request => {
-  checkDev();
+  requireManagedPushProject();
   return acceptTalkToUsPushReceipt(getFirestore(), request.data);
 });
 
@@ -266,24 +269,24 @@ export async function deliverManagedTalkToUsPush(db, messaging, enquiryId) {
 export const setSpuPushDestinations = onCall({
   maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: [smsPortalCredentials],
 }, request => {
-  checkDev();
+  requireManagedPushProject();
   const sendSms = (number, proof, reference) =>
-    submitDeviceVerificationSms(number, proof, smsPortalCredentials.value(), reference);
+    submitDeviceVerificationSms(number, proof, smsPortalCredentials.value(), reference, fetch, project);
   return managePushDestinations(getFirestore(), getAuth(), request.auth?.uid, request.data, sendSms);
 });
 
 export const pairSpuPushDevice = onCall({ maxInstances: 2, concurrency: 4 }, request => {
-  checkDev();
+  requireManagedPushProject();
   return managePushHandset(getFirestore(), request.data);
 });
 
 export const verifySpuPushDevice = onCall({ maxInstances: 2, concurrency: 8 }, request => {
-  checkDev();
+  requireManagedPushProject();
   return acceptAndroidVerification(getFirestore(), request.data, getMessaging());
 });
 
 export const receiveDevSmsDelivery = onRequest({ maxInstances: 2, concurrency: 8, timeoutSeconds: 20 }, async (req, res) => {
-  if (process.env.GCLOUD_PROJECT !== "ireps2") {
+  if (!usesManagedTalkToUsPush(project)) {
     res.sendStatus(404);
     return;
   }

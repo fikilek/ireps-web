@@ -75,10 +75,10 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
   }
 
   const manage = (payload, actor = "spu") => managePushDestinations(db, auth, actor, payload, sendSms);
-  const send = async () => {
+  const send = async (project = "ireps2") => {
     const outbox = db.collection("talk_to_us_push_outbox").doc();
     await outbox.create({ status: "PENDING", enquiryId: outbox.id });
-    await dispatchTalkToUsPush(db, auth, messenger, outbox, "ireps2");
+    await dispatchTalkToUsPush(db, auth, messenger, outbox, project);
     return [outbox.id, (await outbox.get()).get("status")];
   };
 
@@ -245,7 +245,7 @@ test("SMS delivers the row and an Android link confirms push without enabling Ta
       deviceKeyHash: createHash("sha256").update(deviceKey).digest("hex"),
     });
   }
-  const [laterEnquiry, laterStatus] = await send();
+  const [laterEnquiry, laterStatus] = await send("ireps-test");
   assert.equal(laterStatus, "PROVIDER_ACCEPTED");
   const proofsByToken = new Map(calls.at(-1).map(message => [message.token, message.data.receiptProof]));
   assert.equal(new Set(proofsByToken.values()).size, 3);

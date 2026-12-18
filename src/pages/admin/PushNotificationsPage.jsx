@@ -6,7 +6,7 @@ import { useAuth } from "../../auth/useAuth";
 import IrepsTable from "../../components/table/IrepsTable";
 import { db, functions } from "../../firebase";
 import { formatSastDateTime } from "../../utils/formatSastDateTime";
-import { canManageTalkToUsSettings } from "../registries/talkToUsNavigation";
+import { canManageTalkToUsSettings, hasManagedTalkToUsPush } from "../registries/talkToUsNavigation";
 import "../registries/talkToUsManagement.css";
 import "./talkToUsSettings.css";
 
@@ -249,7 +249,7 @@ function PushDirectory({ devices }) {
 export default function PushNotificationsPage() {
   const { profile } = useAuth();
   const { section } = useParams();
-  if (db.app.options.projectId !== "ireps2" || !canManageTalkToUsSettings(profile, "ireps2")) {
+  if (!hasManagedTalkToUsPush(db.app.options.projectId) || !canManageTalkToUsSettings(profile, db.app.options.projectId)) {
     return <Navigate replace to="/access-denied" />;
   }
   if (section && section !== "users" && section !== "devices") return <Navigate replace to={base} />;

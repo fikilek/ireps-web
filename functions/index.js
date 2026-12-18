@@ -50,7 +50,7 @@ export {
   savePremiseCorrection,
 } from "./qa/callables.js";
 export { onQaEmailQueued, retryQaEmails } from "./qa/emailDelivery.js";
-export { submitTalkToUsDev } from "./talkToUs/devIntake.js";
+export { submitTalkToUsDev, submitTalkToUsTestEnquiry } from "./talkToUs/devIntake.js";
 export { deliverTalkToUsDevAlert } from "./talkToUs/devDelivery.js";
 export { deliverTalkToUsAcknowledgement } from "./talkToUs/acknowledgementDelivery.js";
 export { deliverTalkToUsPush, setTalkToUsPushRegistration } from "./talkToUs/pushDelivery.js";

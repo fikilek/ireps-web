@@ -47,3 +47,20 @@ test("invalid inputs and missing SMSPortal credentials cannot send", async () =>
   assert.deepEqual(await submitDeviceVerificationSms("+12025550100", proof, credentials, carrierReference, assert.fail),
     { status: "FAILED" });
 });
+
+test("verification SMS for TEST links only to TEST and keeps the carrier reference", async () => {
+  const destination = "+27820000001";
+  const proof = "a".repeat(32);
+  const customerId = "b".repeat(48);
+  const request = async (_url, options) => {
+    const { Messages: [message] } = JSON.parse(options.body);
+    assert.match(message.Content, /^iREPS TEST:/u);
+    assert.ok(message.Content.includes("https://ireps-test.web.app/confirm-device#" + destination.slice(1) + "." + proof));
+    assert.equal(message.CustomerId, customerId);
+    return { ok: true, json: async () => ({ eventId: 123 }) };
+  };
+  assert.deepEqual(await submitDeviceVerificationSms(destination, proof, { clientId: "test", apiSecret: "test" },
+    customerId, request, "ireps-test"), { status: "PROVIDER_ACCEPTED", providerMessageId: "123" });
+  assert.deepEqual(await submitDeviceVerificationSms(destination, proof, { clientId: "test", apiSecret: "test" },
+    customerId, () => assert.fail("LIVE verification enabled"), "ireps-5c3e9"), { status: "FAILED" });
+});

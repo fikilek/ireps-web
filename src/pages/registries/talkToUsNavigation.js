@@ -1,3 +1,4 @@
+export const hasManagedTalkToUsPush = projectId => ["ireps2", "ireps-test"].includes(projectId);
 export const talkToUsBase = "/talk-to-us";
 export const enquiryRegisterPath = talkToUsBase + "/enquiry-register";
 export const talkToUsReaderRoles = ["SPU", "SALES"];

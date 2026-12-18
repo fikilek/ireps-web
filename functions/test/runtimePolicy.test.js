@@ -35,6 +35,7 @@ const addedEndpoints = {
   receiveDevSmsDelivery: { maxInstances: 2, concurrency: 8, timeoutSeconds: 20, type: "httpsTrigger" },
   saveTalkToUsSettings: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   setTalkToUsPushRegistration: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
+  submitTalkToUsTestEnquiry: { maxInstances: 2, concurrency: 4, timeoutSeconds: 60, type: "callableTrigger" },
   submitTalkToUsDev: { maxInstances: 2, concurrency: 4, timeoutSeconds: 45, type: "httpsTrigger" },
 };
 const talkToUsParams = [
@@ -101,6 +102,19 @@ test("Talk To Us and office setup add only their bounded endpoints and project c
     ["TALK_TO_US_ACKNOWLEDGEMENT_SMTP_PASSWORD"]);
   assert.deepEqual(stack.params.filter(param => talkToUsParamNames.has(param.name)).sort((a, b) => a.name.localeCompare(b.name)),
     talkToUsParams);
+});
+
+test("TEST deployment discovers only the TEST SMSPortal credential for device registration", () => {
+  const projectId = "ireps-test";
+  const check = spawnSync(process.execPath, [fileURLToPath(new URL("./support/runtimeDiscovery.cjs", import.meta.url))], {
+    env: { ...env, GCLOUD_PROJECT: projectId, GOOGLE_CLOUD_PROJECT: projectId,
+      FIREBASE_CONFIG: JSON.stringify({ projectId, storageBucket: projectId + ".appspot.com" }) },
+    encoding: "utf8", timeout: 30000, maxBuffer: 2 * 1024 * 1024,
+  });
+  assert.equal(check.status, 0, check.stderr || check.error?.message);
+  const { stack: testStack } = JSON.parse(check.stdout);
+  assert.deepEqual(testStack.endpoints.setSpuPushDestinations.secretEnvironmentVariables?.map(secret => secret.key),
+    ["TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS"]);
 });
 
 test("Batch Stats keeps its bounded high-memory single-request profile", () => {

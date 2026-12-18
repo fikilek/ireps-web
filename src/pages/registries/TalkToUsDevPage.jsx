@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { Navigate, useLocation, useOutletContext, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import { db } from "../../firebase";
 import TalkToUsActivity from "./TalkToUsActivity";
 import TalkToUsRegister from "./TalkToUsRegister";
-import { canManageTalkToUsSettings, enquiryRegisterPath, talkToUsViews } from "./talkToUsNavigation";
+import { hasManagedTalkToUsPush, canManageTalkToUsSettings, enquiryRegisterPath, talkToUsViews } from "./talkToUsNavigation";
 import TalkToUsNotificationDelivery from "./TalkToUsNotificationDelivery";
 import "./talkToUsManagement.css";
 
@@ -78,8 +78,12 @@ function RegisterView({ uid, showDeliveries }) {
   const { rows, error } = useRows(enquiryQuery);
   const { alerts } = usePersonalAlerts(uid);
   const deliveries = useRows(showDeliveries ? deliveryQuery : null);
-  return <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink}
-    deliveries={showDeliveries ? deliveries : null} />;
+  return <>
+    {showDeliveries && db.app.options.projectId === "ireps-test"
+      && <Link className="btn btn-secondary" to="/talk-to-us/test-enquiry">Send a TEST enquiry</Link>}
+    <TalkToUsRegister rows={rows} error={error} alerts={alerts} reasons={reasons} enquiryLink={enquiryLink}
+      deliveries={showDeliveries ? deliveries : null} />
+  </>;
 }
 
 export default function TalkToUsDevPage() {
@@ -97,7 +101,7 @@ export default function TalkToUsDevPage() {
   if (view === "activity") return <ActivityView uid={uid} />;
   if (view === "enquiry-register") {
     const project = db.app.options.projectId;
-    return <RegisterView uid={uid} showDeliveries={project === "ireps2" && canManageTalkToUsSettings(profile, project)} />;
+    return <RegisterView uid={uid} showDeliveries={hasManagedTalkToUsPush(project) && canManageTalkToUsSettings(profile, project)} />;
   }
 
   return <NotificationDeliveryView uid={uid} />;

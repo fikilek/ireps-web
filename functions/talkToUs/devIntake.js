@@ -1,11 +1,12 @@
 import { getAppCheck } from "firebase-admin/app-check";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import { defineString } from "firebase-functions/params";
-import { onRequest } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { acceptEnquiry, EnquiryReplayConflict, verifySubmissionKey } from "./acceptEnquiry.js";
 import { devAlertChannels } from "./devChannels.js";
-import { permitsTalkToUsAccess } from "./accessSettings.js";
+import { permitsTalkToUsAccess, requireEnabledTalkToUsAuth, requireTalkToUsAccount } from "./accessSettings.js";
 import { talkToUsOrigins, talkToUsPushEnabledForProject } from "./talkToUsProjects.js";
 import { InvalidEnquiry, validateEnquiry } from "./validateEnquiry.js";
 import { MAX_CLIP_BYTES, stageVoiceClip } from "./voiceClip.js";
@@ -103,5 +104,38 @@ export const submitTalkToUsDev = onRequest({
     } else {
       response.status(503).json({ error: "Could not confirm the enquiry. Try again." });
     }
+  }
+});
+
+export const submitTalkToUsTestEnquiry = onCall({ maxInstances: 2, concurrency: 4 }, async request => {
+  if (process.env.GCLOUD_PROJECT !== "ireps-test") throw new HttpsError("not-found", "TEST intake is unavailable.");
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to continue.");
+  const db = getFirestore();
+  const auth = getAuth();
+  await requireEnabledTalkToUsAuth(auth, uid);
+  await requireTalkToUsAccount(db, uid, ["SPU"]);
+
+  const { submissionKey, name, message } = request.data ?? {};
+  if (typeof name !== "string" || !name.trim() || name.length > 100
+    || typeof message !== "string" || message.length > 2000) {
+    throw new HttpsError("invalid-argument", "Enter a valid sample enquiry name and message.");
+  }
+
+  try {
+    const fields = {
+      reasonCode: "question", name, surname: "Sample", organisation: "TEST",
+      email: "sample@example.invalid", message,
+    };
+    const { enquiryId } = await acceptEnquiry(db, FieldValue.serverTimestamp, {
+      submissionKey, fields, requiredChannels: [], enabledChannels: devAlertChannels,
+      permitsInAppRecipient: (recipientUid, transaction) => permitsTalkToUsAccess(db, recipientUid, transaction),
+      queuePush: true,
+    });
+    return { enquiryId };
+  } catch (error) {
+    if (error instanceof InvalidEnquiry) throw new HttpsError("invalid-argument", error.message);
+    if (error instanceof EnquiryReplayConflict) throw new HttpsError("already-exists", error.message);
+    throw error;
   }
 });

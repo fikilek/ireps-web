@@ -10,6 +10,7 @@ import {
 } from "./accessSettings.js";
 import { talkToUsProjects, talkToUsPushEnabledForProject } from "./talkToUsProjects.js";
 import { deliverManagedTalkToUsPush } from "./spuPushDestinations.js";
+import { usesManagedTalkToUsPush } from "./talkToUsProjects.js";
 
 const installationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 const deviceKeyPattern = /^[a-f0-9]{64}$/u;
@@ -241,7 +242,7 @@ export async function dispatchTalkToUsPush(db, auth, messaging, jobRef, project 
   });
   if (!enquiryId) return;
 
-  if (project === "ireps2") {
+  if (usesManagedTalkToUsPush(project)) {
     const status = await deliverManagedTalkToUsPush(db, messaging, enquiryId);
     await jobRef.update({ status, completedAt: FieldValue.serverTimestamp() });
     return;
