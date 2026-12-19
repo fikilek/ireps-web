@@ -1,4 +1,6 @@
-export const hasManagedTalkToUsPush = projectId => ["ireps2", "ireps-test"].includes(projectId);
+const labels = new Map([["ireps2", "DEV"], ["ireps-test", "TEST"], ["ireps-5c3e9", "LIVE"]]);
+export const pushEnvironment = projectId => labels.get(projectId);
+export const hasManagedTalkToUsPush = projectId => labels.has(projectId);
 export const talkToUsBase = "/talk-to-us";
 export const enquiryRegisterPath = talkToUsBase + "/enquiry-register";
 export const talkToUsReaderRoles = ["SPU", "SALES"];
@@ -10,7 +12,7 @@ export const talkToUsViews = [
 
 function activeSmarsAccount(profile, projectId) {
   const employment = profile?.employment;
-  return ["ireps2", "ireps-test", "ireps-5c3e9"].includes(projectId) && profile?.accountStatus === "ACTIVE"
+  return labels.has(projectId) && profile?.accountStatus === "ACTIVE"
     && employment?.serviceProvider?.id === "smarsId";
 }
 

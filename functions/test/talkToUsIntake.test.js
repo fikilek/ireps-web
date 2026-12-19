@@ -165,9 +165,10 @@ test("incomplete delivery setup cannot acknowledge a new enquiry", async () => {
   assert.equal(documents.size, 0);
 });
 
-test("only the exact DEV project enables push delivery", () => {
+test("only explicit iREPS targets enable managed push delivery", () => {
   assert.equal(talkToUsPushEnabledForProject("ireps2"), true);
-  for (const project of ["ireps-test", "ireps-5c3e9", "other-project", "", undefined]) {
+  for (const project of ["ireps-test", "ireps-5c3e9"]) assert.equal(talkToUsPushEnabledForProject(project), true);
+  for (const project of ["other-project", "constructor", "", undefined]) {
     assert.equal(talkToUsPushEnabledForProject(project), false);
   }
 });

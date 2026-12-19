@@ -5,40 +5,18 @@ import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
 import IrepsTable from "../../components/table/IrepsTable";
 import { db, functions } from "../../firebase";
-import ComingSoonPage from "../ComingSoonPage";
+import SettingsLinks from "./SettingsLinks";
 import { Empty, Icon } from "../registries/TalkToUsManagementParts";
 import { hasManagedTalkToUsPush, canManageTalkToUsSettings, eligibleForTalkToUs, talkToUsReaderRoles } from "../registries/talkToUsNavigation";
 import "../registries/talkToUsManagement.css";
 import "./talkToUsSettings.css";
 
-const settingsPath = "/admin/settings/talk-to-us";
 const switchOptions = ["On", "Off"];
 const switchText = value => value ? "On" : "Off";
 
 export function AdminSettingsPage() {
   const { profile } = useAuth();
-  if (!canManageTalkToUsSettings(profile, db.app.options.projectId)) {
-    return <ComingSoonPage title="Settings" description="LM scope settings and configuration." />;
-  }
-
-  return (
-    <section className="panel">
-      <h1>Settings</h1>
-      <div className="placeholder-grid">
-        {hasManagedTalkToUsPush(db.app.options.projectId) ? (
-          <Link className="placeholder-card talk-to-us-settings-link" to="/admin/settings/push-notifications">
-            <h3>Push Notifications</h3>
-            <p className="muted">Choose which users and devices iREPS can send push notifications to.</p>
-          </Link>
-        ) : (
-          <Link className="placeholder-card talk-to-us-settings-link" to={settingsPath}>
-            <h3>Talk To Us</h3>
-            <p className="muted">Manage enquiry access and Android push notifications.</p>
-          </Link>
-        )}
-      </div>
-    </section>
-  );
+  return <SettingsLinks profile={profile} projectId={db.app.options.projectId} />;
 }
 
 function userRow(document) {
@@ -188,7 +166,7 @@ function AccessSettings() {
       <Link className="btn link talk-to-us-settings-back" to="/admin/settings">Back to Settings</Link>
       <header className="header">
         <div>
-          <h1>Talk To Us</h1>
+          <h1>Talk To Us Access</h1>
           <p>{signedOutPush
             ? "Choose which Sales and SPU users can open enquiries."
             : "Choose which Sales and SPU users can open enquiries and receive Android push notifications."}</p>

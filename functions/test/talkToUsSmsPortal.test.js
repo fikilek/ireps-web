@@ -9,7 +9,7 @@ const carrierReference = "abcd".repeat(12);
 const credentials = { clientId: "mock-id", apiSecret: "mock-secret" };
 
 function submit(request) {
-  return submitDeviceVerificationSms(mobileNumber, proof, credentials, carrierReference, request);
+  return submitDeviceVerificationSms(mobileNumber, proof, credentials, carrierReference, request, "ireps2");
 }
 
 test("SMSPortal receives one live SMS with the DEV confirmation link", async () => {
@@ -43,8 +43,8 @@ test("an ambiguous provider receipt never records a successful handset verificat
 test("invalid inputs and missing SMSPortal credentials cannot send", async () => {
   assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, credentials, "invalid", assert.fail),
     { status: "FAILED" });
-  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, {}, carrierReference, assert.fail), { status: "FAILED" });
-  assert.deepEqual(await submitDeviceVerificationSms("+12025550100", proof, credentials, carrierReference, assert.fail),
+  assert.deepEqual(await submitDeviceVerificationSms(mobileNumber, proof, {}, carrierReference, assert.fail, "ireps2"), { status: "FAILED" });
+  assert.deepEqual(await submitDeviceVerificationSms("+12025550100", proof, credentials, carrierReference, assert.fail, "ireps2"),
     { status: "FAILED" });
 });
 
@@ -62,5 +62,15 @@ test("verification SMS for TEST links only to TEST and keeps the carrier referen
   assert.deepEqual(await submitDeviceVerificationSms(destination, proof, { clientId: "test", apiSecret: "test" },
     customerId, request, "ireps-test"), { status: "PROVIDER_ACCEPTED", providerMessageId: "123" });
   assert.deepEqual(await submitDeviceVerificationSms(destination, proof, { clientId: "test", apiSecret: "test" },
-    customerId, () => assert.fail("LIVE verification enabled"), "ireps-5c3e9"), { status: "FAILED" });
+    customerId, assert.fail, "unknown"), { status: "FAILED" });
+});
+
+test("LIVE confirmation uses only the LIVE host and missing targets cannot send", async () => {
+  const request = async (_, options) => {
+    const { Messages: [message] } = JSON.parse(options.body);
+    assert.equal(message.Content, "iREPS LIVE: Confirm this phone for push.\nhttps://ireps-5c3e9.web.app/confirm-device#" + mobileNumber.slice(1) + "." + proof);
+    return Response.json({ eventId: 123 });
+  };
+  assert.equal((await submitDeviceVerificationSms(mobileNumber, proof, credentials, carrierReference, request, "ireps-5c3e9")).status, "PROVIDER_ACCEPTED");
+  assert.equal((await submitDeviceVerificationSms(mobileNumber, proof, credentials, carrierReference, assert.fail)).status, "FAILED");
 });

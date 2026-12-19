@@ -7,10 +7,15 @@ export const talkToUsProjects = Object.freeze({
 });
 
 export function usesManagedTalkToUsPush(project) {
-  return project === "ireps2" || project === "ireps-test";
+  return typeof project === "string" && Object.hasOwn(talkToUsProjects, project);
 }
 
 export function talkToUsPushEnabledForProject(project) {
+  return usesManagedTalkToUsPush(project);
+}
+
+// Preserve the legacy enrolment restriction independently of managed dispatch.
+export function legacyRegistrationEnabled(project) {
   return project === "ireps2";
 }
 

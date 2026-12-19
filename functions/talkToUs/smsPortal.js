@@ -1,4 +1,5 @@
 const confirmationTargets = {
+  "ireps-5c3e9": { label: "LIVE", host: "ireps-5c3e9.web.app" },
   ireps2: { label: "DEV", host: "ireps2.web.app" },
   "ireps-test": { label: "TEST", host: "ireps-test.web.app" },
 };
@@ -6,8 +7,8 @@ const confirmationTargets = {
 const messagesUrl = "https://rest.smsportal.com/v1/BulkMessages";
 const rejectedResponses = new Set([400, 401, 402, 403, 404, 422, 429]);
 
-export async function submitDeviceVerificationSms(destination, proof, credentials, carrierReference, request = fetch, project = "ireps2") {
-  const target = Object.hasOwn(confirmationTargets, project) && confirmationTargets[project];
+export async function submitDeviceVerificationSms(destination, proof, credentials, carrierReference, request = fetch, project) {
+  const target = typeof project === "string" && Object.hasOwn(confirmationTargets, project) && confirmationTargets[project];
   if (!target || !/^\+27[1-9]\d{8}$/u.test(destination) || !/^[0-9a-f]{32}$/u.test(proof)
     || !/^[0-9a-f]{48}$/u.test(carrierReference)) {
     return { status: "FAILED" };

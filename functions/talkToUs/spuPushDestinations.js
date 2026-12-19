@@ -13,8 +13,12 @@ const root = "push_notification_devices";
 const bindings = "push_notification_device_bindings";
 const users = "push_notification_users";
 const project = process.env.GCLOUD_PROJECT;
-const smsPortalCredentials = defineJsonSecret(project === "ireps-test"
-  ? "TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS" : "TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS");
+const smsKeys = new Map([
+  ["ireps2", "TALK_TO_US_DEV_SMSPORTAL_CREDENTIALS"],
+  ["ireps-test", "TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS"],
+  ["ireps-5c3e9", "TALK_TO_US_LIVE_SMSPORTAL_CREDENTIALS"],
+]);
+const smsPortalCredentials = smsKeys.has(project) ? defineJsonSecret(smsKeys.get(project)) : null;
 const deviceIdPattern = /^[1-9]\d{7,14}$/u;
 const uidPattern = /^[^/\s]{1,128}$/u;
 const tokenPattern = /^[\w:-]{20,4096}$/u;
@@ -30,7 +34,7 @@ const denied = () => new HttpsError("permission-denied", "This phone could not b
 const stale = () => new HttpsError("aborted", "These settings changed. Review the latest values and try again.");
 
 function requireManagedPushProject() {
-  if (!usesManagedTalkToUsPush(project)) {
+  if (!smsPortalCredentials || !usesManagedTalkToUsPush(project)) {
     throw new HttpsError("unavailable", "Push notification settings are unavailable for this environment.");
   }
 }
@@ -267,7 +271,7 @@ export async function deliverManagedTalkToUsPush(db, messaging, enquiryId) {
 }
 
 export const setSpuPushDestinations = onCall({
-  maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: [smsPortalCredentials],
+  maxInstances: 2, concurrency: 4, timeoutSeconds: 65, secrets: smsPortalCredentials ? [smsPortalCredentials] : [],
 }, request => {
   requireManagedPushProject();
   const sendSms = (number, proof, reference) =>
@@ -286,7 +290,7 @@ export const verifySpuPushDevice = onCall({ maxInstances: 2, concurrency: 8 }, r
 });
 
 export const receiveDevSmsDelivery = onRequest({ maxInstances: 2, concurrency: 8, timeoutSeconds: 20 }, async (req, res) => {
-  if (!usesManagedTalkToUsPush(project)) {
+  if (!smsPortalCredentials || !usesManagedTalkToUsPush(project)) {
     res.sendStatus(404);
     return;
   }

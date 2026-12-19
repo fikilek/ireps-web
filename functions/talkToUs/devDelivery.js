@@ -99,7 +99,7 @@ export async function deliverDevAlert(db, jobRef, { register, sendMail, resolveI
 }
 
 export const deliverTalkToUsDevAlert = onDocumentCreated({
-  document: "talk_to_us_alert_outbox/{id}", maxInstances: 2, concurrency: 4,
+  document: "talk_to_us_alert_outbox/{id}", secrets: [], maxInstances: 2, concurrency: 4,
 }, async event => {
   const project = process.env.GCLOUD_PROJECT;
   if (!Object.hasOwn(talkToUsProjects, project) || !event.data || !registerUrl.value()) return;

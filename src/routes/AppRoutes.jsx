@@ -33,7 +33,7 @@ import AccountsRegistryPage from "../pages/registries/AccountsRegistryPage";
 import MreadStagingPage from "../pages/registries/MreadStagingPage";
 import TalkToUsDevPage from "../pages/registries/TalkToUsDevPage";
 import TalkToUsTestEnquiry from "../pages/registries/TalkToUsTestEnquiry";
-import { canManageTalkToUsSettings, hasManagedTalkToUsPush, talkToUsReaderRoles } from "../pages/registries/talkToUsNavigation";
+import { canManageTalkToUsSettings, hasManagedTalkToUsPush, pushEnvironment, talkToUsReaderRoles } from "../pages/registries/talkToUsNavigation";
 
 import ReportsLandingPage from "../pages/reports/ReportsLandingPage";
 import GeneratedReportsPage from "../pages/reports/GeneratedReportsPage";
@@ -121,7 +121,7 @@ export default function AppRoutes() {
         {hasManagedTalkToUsPush(firebaseProjectId) && <Route path="/confirm-device" element={
           <main className="page auth-page">
             <section className="panel">
-              <h1>Confirm this device in iREPS {firebaseProjectId === "ireps-test" ? "TEST" : "DEV"}</h1>
+              <h1>Confirm this device in iREPS {pushEnvironment(firebaseProjectId)}</h1>
               <p>Open the SMS link with the matching iREPS app on your Android phone to confirm its push address.</p>
             </section>
           </main>

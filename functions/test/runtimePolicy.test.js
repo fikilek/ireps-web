@@ -8,9 +8,9 @@ const read = name => JSON.parse(readFileSync(new URL(name, import.meta.url), "ut
 const expected = read("./fixtures/runtimePolicy.expected.json");
 const baseline = read("./fixtures/runtimePolicy.baseline.json");
 const env = { ...process.env,
-  GCLOUD_PROJECT: "demo-ireps-priority4",
-  GOOGLE_CLOUD_PROJECT: "demo-ireps-priority4",
-  FIREBASE_CONFIG: JSON.stringify({ projectId: "demo-ireps-priority4", storageBucket: "demo-ireps-priority4.appspot.com" }),
+  GCLOUD_PROJECT: "ireps2",
+  GOOGLE_CLOUD_PROJECT: "ireps2",
+  FIREBASE_CONFIG: JSON.stringify({ projectId: "ireps2", storageBucket: "ireps2.appspot.com" }),
 };
 for (const key of ["GOOGLE_APPLICATION_CREDENTIALS", "FIREBASE_TOKEN", "FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_STORAGE_EMULATOR_HOST"]) delete env[key];
 const result = spawnSync(process.execPath, [fileURLToPath(new URL("./support/runtimeDiscovery.cjs", import.meta.url))], {
@@ -104,8 +104,11 @@ test("Talk To Us and office setup add only their bounded endpoints and project c
     talkToUsParams);
 });
 
-test("TEST deployment discovers only the TEST SMSPortal credential for device registration", () => {
-  const projectId = "ireps-test";
+for (const [projectId, keys] of [
+  ["ireps-test", ["TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS"]],
+  ["ireps-5c3e9", ["TALK_TO_US_LIVE_SMSPORTAL_CREDENTIALS"]],
+  ["demo-unknown", []],
+]) test("isolated SMSPortal credential discovery in " + projectId, () => {
   const check = spawnSync(process.execPath, [fileURLToPath(new URL("./support/runtimeDiscovery.cjs", import.meta.url))], {
     env: { ...env, GCLOUD_PROJECT: projectId, GOOGLE_CLOUD_PROJECT: projectId,
       FIREBASE_CONFIG: JSON.stringify({ projectId, storageBucket: projectId + ".appspot.com" }) },
@@ -113,8 +116,7 @@ test("TEST deployment discovers only the TEST SMSPortal credential for device re
   });
   assert.equal(check.status, 0, check.stderr || check.error?.message);
   const { stack: testStack } = JSON.parse(check.stdout);
-  assert.deepEqual(testStack.endpoints.setSpuPushDestinations.secretEnvironmentVariables?.map(secret => secret.key),
-    ["TALK_TO_US_TEST_SMSPORTAL_CREDENTIALS"]);
+  assert.deepEqual(testStack.endpoints.setSpuPushDestinations.secretEnvironmentVariables?.map(secret => secret.key) ?? [], keys);
 });
 
 test("Batch Stats keeps its bounded high-memory single-request profile", () => {

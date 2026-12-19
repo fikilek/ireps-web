@@ -8,7 +8,7 @@ import {
   allowsTalkToUsPush, countTalkToUsPushDevices, isActiveSmarsTalkToUsAccount, requireEnabledTalkToUsAuth,
   requireTalkToUsAccount, talkToUsAccessDoc, talkToUsPushDevicesCollection, talkToUsRoles,
 } from "./accessSettings.js";
-import { talkToUsProjects, talkToUsPushEnabledForProject } from "./talkToUsProjects.js";
+import { talkToUsProjects, legacyRegistrationEnabled } from "./talkToUsProjects.js";
 import { deliverManagedTalkToUsPush } from "./spuPushDestinations.js";
 import { usesManagedTalkToUsPush } from "./talkToUsProjects.js";
 
@@ -154,7 +154,7 @@ export async function updatePushRegistration(db, auth, uid, payload, project = p
     || ((deviceKey !== undefined || !enabled) && (typeof deviceKey !== "string" || !deviceKeyPattern.test(deviceKey)))) {
     throw invalidRegistration();
   }
-  if (!talkToUsPushEnabledForProject(project)) {
+  if (!legacyRegistrationEnabled(project)) {
     throw new HttpsError("unavailable", "Talk To Us device enrollment is not available in this environment.");
   }
   return updateDeviceRegistration(db, auth, uid, { installationId, enabled, token, deviceKey });
@@ -176,7 +176,7 @@ async function legacyPushDevices(db, auth) {
 async function pushDevices(db, auth, project) {
   const [legacy, enrolled] = await Promise.all([
     legacyPushDevices(db, auth),
-    talkToUsPushEnabledForProject(project) ? db.collection(devices).where("version", "==", deviceVersion).get() : null,
+    legacyRegistrationEnabled(project) ? db.collection(devices).where("version", "==", deviceVersion).get() : null,
   ]);
   return [...legacy, ...(enrolled?.docs ?? [])];
 }
